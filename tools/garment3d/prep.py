@@ -85,6 +85,26 @@ def cluster(P, N, F, target):
     used = np.unique(F2); remap = -np.ones(m, np.int64); remap[used] = np.arange(len(used))
     return P2[used], N2[used], remap[F2]
 
+def visible_faces(P, F, dirs=160, res=900, tol=0.0):
+    """faces that are the nearest surface from at least one of many view directions (orthographic, z-buffer on
+    triangle samples). The inside layer of a garment sits a few mm behind the outside one and is never nearest."""
+    span = (P.max(0) - P.min(0)).max(); cell = span / res
+    # sample each triangle at its centroid and its 3 edge midpoints (dense meshes: enough for full coverage)
+    A, B, C = P[F[:, 0]], P[F[:, 1]], P[F[:, 2]]
+    S = np.concatenate([(A + B + C) / 3, (A + B) / 2, (B + C) / 2, (C + A) / 2]); fid = np.tile(np.arange(len(F)), 4)
+    vis = np.zeros(len(F), bool); k = np.arange(dirs) + .5
+    phi = np.arccos(1 - 2 * k / dirs); th = np.pi * (1 + 5 ** .5) * k
+    D = np.c_[np.cos(th) * np.sin(phi), np.cos(phi), np.sin(th) * np.sin(phi)]
+    for d in D:
+        u = np.cross(d, [0, 1, 0] if abs(d[1]) < .9 else [1, 0, 0]); u /= np.linalg.norm(u); v = np.cross(d, u)
+        iu = np.floor(S @ u / cell).astype(np.int64); iv = np.floor(S @ v / cell).astype(np.int64); z = S @ d
+        key = (iu - iu.min()) * (iv.max() - iv.min() + 1) + (iv - iv.min())
+        order = np.lexsort((-z, key)); ks = key[order]; first = np.r_[True, ks[1:] != ks[:-1]]
+        best = np.zeros(key.max() + 1); best[ks[first]] = z[order][first]
+        near = z >= best[key] - (tol or cell * 0.6)
+        vis[fid[near]] = True
+    return vis
+
 def vertex_normals(P, F):
     fn = face_normals(P, F); N = np.zeros_like(P)
     for c in range(3): np.add.at(N, F[:, c], fn)
@@ -92,8 +112,8 @@ def vertex_normals(P, F):
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument('src'); ap.add_argument('dst')
-    ap.add_argument('--height', type=float, required=True); ap.add_argument('--yaw', type=float, default=0); ap.add_argument('--pitch', type=float, default=0)
-    ap.add_argument('--tris', type=int, default=70000); ap.add_argument('--outer', action='store_true'); ap.add_argument('--skip', default=''); a = ap.parse_args()
+    ap.add_argument('--height', type=float, default=29); ap.add_argument('--yaw', type=float, default=0); ap.add_argument('--pitch', type=float, default=0)
+    ap.add_argument('--tris', type=int, default=70000); ap.add_argument('--outer', action='store_true'); ap.add_argument('--width', type=float, default=0, help='torso width (inches) at --width-at of the height; overrides --height');  ap.add_argument('--width-at', type=float, default=.45); ap.add_argument('--skip', default=''); ap.add_argument('--res', type=int, default=900); ap.add_argument('--v2', action='store_true'); ap.add_argument('--tol', type=float, default=0.0004); a = ap.parse_args()
     j, acc = read_glb(a.src); P, N, F = gather(j, acc, [k for k in a.skip.split(',') if k])
     for ang, axis in ((a.pitch, 0), (a.yaw, 1)):
         if not ang: continue
@@ -102,18 +122,41 @@ def main():
         P = P @ R.T; N = N @ R.T
     if not np.abs(N).sum(): N = vertex_normals(P, F)
     src_tris = len(F)
-    if a.outer:  # cloth exported with thickness: keep only the outside layer (the inside is drawn as its back face)
-        # outward = away from the body: horizontally from the torso axis, plus upwards on the shoulders
-        cen = (P.min(0) + P.max(0)) / 2; fc = P[F].mean(1); rad = fc - cen; rad[:, 1] = np.maximum(0, fc[:, 1] - (P.min(0)[1] + 0.62 * (P.max(0)[1] - P.min(0)[1]))) * 2
-        fn = face_normals(P, F); avgN = N[F].sum(1); fn = np.where(((fn * avgN).sum(1) < 0)[:, None], -fn, fn)
-        F = F[(fn * rad).sum(1) > 0]
+    if a.outer:  # cloth exported with thickness: keep only what can be seen from outside (the inside is drawn as its back face)
+        sp = (P.max(0) - P.min(0)).max(); keep = visible_faces(P, F, res=a.res, tol=sp * a.tol)
+        F = F[keep]
         used = np.unique(F); remap = -np.ones(len(P), np.int64); remap[used] = np.arange(len(used)); P, N, F = P[used], N[used], remap[F]
     if len(F) > a.tris: P, N, F = cluster(P, N, F, a.tris)
     N = vertex_normals(P, F)  # smooth normals of the final surface
     lo, hi = P.min(0), P.max(0); s = a.height / (hi[1] - lo[1])
+    if a.width:  # scale by the body width (matches the flat print-area proportions of the 2D studio)
+        y = lo[1] + a.width_at * (hi[1] - lo[1]); m = np.abs(P[:, 1] - y) < 0.012 * (hi[1] - lo[1]); xs = np.sort(P[m][:, 0])
+        c = (lo[0] + hi[0]) / 2; gap = 0.03 * (hi[1] - lo[1]); i = min(np.searchsorted(xs, c), len(xs) - 1); l = r = i
+        while l > 0 and xs[l] - xs[l - 1] < gap: l -= 1
+        while r < len(xs) - 1 and xs[r + 1] - xs[r] < gap: r += 1
+        s = a.width / (xs[r] - xs[l])
     P = (P - [(lo[0] + hi[0]) / 2, lo[1], (lo[2] + hi[2]) / 2]) * s
     lo, hi = P.min(0), P.max(0); ext = np.maximum(np.abs(lo), np.abs(hi)).max()
     q = np.round(P / ext * 32767).astype(np.int16); n8 = np.round(N * 127).astype(np.int8)
+    if a.v2:  # weld equal positions, delta-code positions and triangle indices; normals are computed in the browser
+        u, inv = np.unique(q, axis=0, return_inverse=True); inv = inv.ravel(); F2 = inv[F]
+        # vertex order = first use by the triangles (keeps index deltas small)
+        order = np.unique(F2.ravel(), return_index=True)[1]; first = F2.ravel()[np.sort(order)]
+        remap = np.empty(len(u), np.int64); remap[first] = np.arange(len(first)); qv = u[first]; F2 = remap[F2]
+        F2 = F2[(F2[:, 0] != F2[:, 1]) & (F2[:, 1] != F2[:, 2]) & (F2[:, 0] != F2[:, 2])]
+        dq = np.diff(np.vstack([np.zeros((1, 3), np.int64), qv.astype(np.int64)]), axis=0).astype(np.int16)  # wraps like int16
+        di = np.diff(np.r_[0, F2.ravel()]); zz = ((di << 1) ^ (di >> 63)).astype(np.uint64); vb = bytearray()
+        for v in zz.tolist():
+            while v >= 128: vb.append((v & 127) | 128); v >>= 7
+            vb.append(v)
+        head = json.dumps({'v': 2, 'verts': len(qv), 'tris': len(F2), 'idxBytes': len(vb), 'scale': float(ext), 'min': lo.round(3).tolist(), 'max': hi.round(3).tolist()}).encode()
+        head += b' ' * (-len(head) % 4)
+        # byte planes (low bytes, then high bytes) compress much better
+        pl = dq.view(np.uint8).reshape(-1, 2)
+        with open(a.dst, 'wb') as o:
+            o.write(b'G3D1'); o.write(struct.pack('<I', len(head))); o.write(head); o.write(pl[:, 0].tobytes()); o.write(pl[:, 1].tobytes()); o.write(bytes(vb))
+        print(f'{a.src}: {src_tris} → {len(F2)} triangles, {len(qv)} vertices (v2), size {hi - lo} in, {round(len(open(a.dst, "rb").read()) / 1e6, 2)} MB')
+        return
     head = json.dumps({'v': 1, 'verts': len(P), 'tris': len(F), 'scale': float(ext), 'min': lo.round(3).tolist(), 'max': hi.round(3).tolist()}).encode()
     head += b' ' * (-len(head) % 4)
     with open(a.dst, 'wb') as o:

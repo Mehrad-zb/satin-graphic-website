@@ -11,14 +11,16 @@ import {RoomEnvironment} from './vendor/three/RoomEnvironment.js';
 
 /* per model: where each print area sits (inches). top = top edge of the print, y measured from the hem.
    size = default print area when the designer does not say. */
+// Models are scaled so a 12-inch print covers about half of the body's width, like the flat photos of the 2D studio;
+// 1 model unit = 1 print inch. top = top edge of the print area (y from the hem).
 export const GARMENTS = {
-  tshirt: {file: 'tshirt.g3dz', label: 'T-shirt', credit: 'Tabbuso', front: {top: 23.4, size: [12, 16]}, back: {top: 26.0, size: [12, 16]}},
+  tshirt: {file: 'tshirt.g3dz', label: 'T-shirt', credit: 'Tabbuso', front: {top: 39.3, size: [12, 16]}, back: {top: 41.3, size: [12, 16]}},
   // polo: the front is a small left-chest logo (the design is trimmed to its edges), the back a large print
-  polo: {file: 'polo.g3dz', label: 'Polo', front: {top: 23.0, x: 4.2, size: [4, 4], trim: true}, back: {top: 25.5, size: [11, 13]}},
-  hoodie: {file: 'hoodie.g3dz', label: 'Hoodie', credit: 'yogaminggames', front: {top: 20.0, size: [11, 9]}, back: {top: 17.5, size: [12, 13]}},
-  sweatshirt: {file: 'sweatshirt.g3dz', label: 'Sweatshirt', credit: 'hasar', front: {top: 21.8, size: [12, 14]}, back: {top: 24.0, size: [12, 14]}},
-  cap: {file: 'cap.g3dz', label: 'Cap', credit: 'markdo', cam: 'hat', front: {top: 3.75, size: [4.5, 2.25], trim: true}},
-  beanie: {file: 'beanie.g3dz', label: 'Beanie', credit: 'StubbornFunkyDonkey', cam: 'hat', front: {top: 5.2, size: [4, 2.2], trim: true}}
+  polo: {file: 'polo.g3dz', label: 'Polo', front: {top: 39.8, x: 5.5, size: [4, 4], trim: true}, back: {top: 43.2, size: [11, 13]}},
+  hoodie: {file: 'hoodie.g3dz', label: 'Hoodie', credit: 'yogaminggames', front: {top: 36.5, size: [12, 12]}, back: {top: 30.0, size: [12, 14]}},
+  sweatshirt: {file: 'sweatshirt.g3dz', label: 'Sweatshirt', credit: 'hasar', front: {top: 48.6, size: [12, 14]}, back: {top: 51.6, size: [12, 14]}},
+  cap: {file: 'cap.g3dz', label: 'Cap', credit: 'markdo', cam: 'hat', single: true, front: {top: 3.75, size: [4.5, 2.25], trim: true}},
+  beanie: {file: 'beanie.g3dz', label: 'Beanie', credit: 'StubbornFunkyDonkey', cam: 'hat', single: true, front: {top: 5.2, size: [4, 2.2], trim: true}}
 };
 /** which model shows a product: garment category + product name */
 export function garmentFor(category, name = '') {
@@ -37,6 +39,15 @@ async function loadG3D(url) {
     b = await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
   const dv = new DataView(b); if (dv.getUint32(0, true) !== 0x31443347) throw Error('not a G3D file');
   const hl = dv.getUint32(4, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 8, hl))); let o = 8 + hl;
+  if (h.v === 2) { // v2: welded vertices, delta-coded positions (byte planes) and varint triangle indices; normals made here
+    const n = h.verts, lo8 = new Uint8Array(b, o, n * 3), hi8 = new Uint8Array(b, o + n * 3, n * 3); o += n * 6;
+    const pos = new Float32Array(n * 3), k = h.scale / 32767, acc = new Int16Array(3);
+    for (let i = 0; i < n * 3; i++) { const d = (lo8[i] | (hi8[i] << 8)) << 16 >> 16, c = i % 3; acc[c] += d; pos[i] = acc[c] * k; }
+    const src = new Uint8Array(b, o, h.idxBytes), idx = new Uint32Array(h.tris * 3); let p = 0, last = 0;
+    for (let i = 0; i < idx.length; i++) { let v = 0, sh = 0, by; do { by = src[p++]; v += (by & 127) * 2 ** sh; sh += 7; } while (by & 128); last += (v % 2 ? -(v + 1) / 2 : v / 2); idx[i] = last; }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(new THREE.BufferAttribute(idx, 1));
+    g.computeVertexNormals(); g.computeBoundingBox(); return g;
+  }
   const q = new Int16Array(b, o, h.verts * 3); o += h.verts * 6; o += (4 - o % 4) % 4;
   const n8 = new Int8Array(b, o, h.verts * 4); o += h.verts * 4;
   const idx = new Uint32Array(b, o, h.tris * 3);
@@ -113,7 +124,7 @@ export function mountGarment3D(host, opts = {}) {
   const U = {dT0: {value: blank}, dT1: {value: blank}, dT2: {value: blank}, dT3: {value: blank},
     dM: {value: [0, 1, 2, 3].map(() => new THREE.Matrix4())}, dD: {value: [0, 1, 2, 3].map(() => new THREE.Vector3())}, dOn: {value: [0, 0, 0, 0]}};
   const mat = new THREE.MeshPhysicalMaterial({color: 0xffffff, roughness: 0.88, metalness: 0, sheen: 0.35, sheenRoughness: 0.8, sheenColor: new THREE.Color(0xffffff),
-    normalMap: weave(), normalScale: new THREE.Vector2(0.25, 0.25), side: THREE.DoubleSide});
+    normalMap: weave(), normalScale: new THREE.Vector2(0.25, 0.25), side: cfg.single ? THREE.DoubleSide : THREE.FrontSide});
   mat.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = 'varying vec3 vP;\nvarying vec3 vNo;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvP = position; vNo = normal;');
