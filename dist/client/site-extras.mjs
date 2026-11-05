@@ -325,3 +325,8 @@ try{document.addEventListener('change',e=>{const t=e.target;
 },true);
  for(const t of document.querySelectorAll('[data-art-upload]'))if(t.files?.length)import('/art-mockup.mjs?v=2').then(m=>m.show(t)).catch(()=>{}); // picked before this script loaded
 }catch(e){}
+
+/* home page, section 2: 3D vehicle wrap preview (satin/wrap3d/home3d.mjs, three.js loads when it scrolls into view) */
+try{(()=>{const isHome=()=>/^\/satin\/((fr|es|fa)\/)?$/.test(location.pathname);let busy=false;
+ const go=()=>{if(busy||!isHome()||document.querySelector('[data-home3d]')||!document.querySelector('main .hhero'))return;busy=true;import('/satin/wrap3d/home3d.mjs?v=2').then(m=>m.mount()).catch(e=>console.warn('home 3D',e)).finally(()=>{busy=false;});};
+ go();new MutationObserver(go).observe(document.body,{childList:true,subtree:true});})();}catch(e){}
