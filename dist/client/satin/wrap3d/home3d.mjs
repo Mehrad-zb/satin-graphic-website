@@ -148,7 +148,8 @@ async function start(sec) {
     chrome: P({color: 0xffffff, metalness: 1, roughness: .06}), silver: P({color: 0xb9bdc2, metalness: .85, roughness: .3}), light_grey: P({color: 0xcfd1d4, roughness: .5}),
     wheel: P({color: 0xc9ccd1, metalness: .6, roughness: .3, clearcoat: .6, clearcoatRoughness: .15}), rim: P({color: 0xc9ccd1, metalness: .6, roughness: .3, clearcoat: .6})};
   const LENS = {lens_clear: [0xdfe6ec, .35, 0], lens_red: [0xa0141a, .85, 0x2a0000], lens_orange: [0xd9740f, .85, 0x1a0800], lens_yellow: [0xe8c63a, .8, 0x151000], red_light: [0x9c1014, 1, 0x200000]};
-  const glassMat = P({color: 0x0b1016, roughness: .04, metalness: .25, transparent: true, opacity: .55, depthWrite: false});
+  // tinted but see-through glass with strong reflections, so windows still read on black finishes
+  const glassMat = P({color: 0x3a4652, roughness: .02, metalness: 0, transparent: true, opacity: .42, depthWrite: false, envMapIntensity: 1.6, clearcoat: 1, clearcoatRoughness: .02});
   // paint with the design projected on both sides (object space: x = width, y = up, z = length, front = +z)
   const U = {uArtL: {value: null}, uArtR: {value: null}, uOn: {value: 0}, uBox: {value: new THREE.Vector4()}};
   const paintMat = P({});
