@@ -1,0 +1,239 @@
+/* "Satin Ice" site theme, now in the site's white + red (Nov 2026; ice-remap.css no longer loaded) — was white, cool grey and ice blue with a frosted-glass header. Builds on Satin Explore (same simple
+   header, menu and phone tab bar: /themes/explore.css + explore.mjs); /themes/ice-remap.css turns every red/pink colour of
+   the site's CSS into ice blue; /themes/ice.mjs adds the 3D home hero, the 3D wrap section and the motion effects.
+   site-extras.mjs loads ice.mjs when --ice-theme is 1 (set here). */
+@import url("/themes/explore.css?v=4");
+html:root{--ice-theme:1;--xp-theme:1;
+  --bg:#f4f5f7;--bg-2:#eceef1;--bg-3:#e4e6ea;--card:#ffffff;
+  --ink:#14202c;--ink-2:#2f3b48;--mut:#667385;--line:#dfe5ec;--line-soft:#e9eef3;
+  --btn:#14202c;--btn-ink:#fff;--accent:#d71f3a;--accent-2:#b5162f;--accent-soft:#fdecee;
+  --ice:#d71f3a;--ice-2:#b5162f;--ice-3:#f08a98;--ice-soft:#fdecee;--ice-glow:rgba(215,31,58,.35);
+  --xp-red:#d71f3a;--xp-soft:#fdecee;
+  --glass:rgba(255,255,255,.94);--glass-line:rgba(255,255,255,.7);--glass-blur:saturate(170%) blur(18px);
+  --shadow:0 1px 2px rgba(20,32,44,.04),0 12px 32px rgba(20,32,44,.07);--shadow-lg:0 30px 70px -20px rgba(20,40,70,.22);
+  --ice-ease:cubic-bezier(.2,.7,.2,1)}
+html{scroll-behavior:smooth}
+body{background:var(--bg)!important;background-image:none!important}
+::selection{background:#f6c9cf;color:var(--ink)}
+
+/* ---------- frosted glass header + menu ---------- */
+.hdr{background:var(--glass)!important;-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);border-bottom:1px solid var(--glass-line)!important;box-shadow:0 1px 0 rgba(20,32,44,.04);transition:box-shadow .3s,background .3s}
+html.ice-scrolled .hdr{background:rgba(250,252,254,.74)!important;box-shadow:0 10px 30px -18px rgba(20,40,70,.35)}
+.xp-nav{background:transparent!important;border-top:1px solid rgba(20,32,44,.06)!important;border-bottom:0!important}
+.xp-search{background:rgba(255,255,255,.75)!important;border-color:rgba(20,32,44,.12)!important;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.xp-search:focus-within,.xp-search:hover{border-color:var(--ice-3)!important;box-shadow:0 0 0 4px rgba(215,31,58,.18)!important}
+.xp-hl:hover,.xp-nav-in>a:hover,.xp-all:hover,.xp-all[aria-expanded=true]{background:rgba(215,31,58,.16)!important}
+.xp-nav-in>a{position:relative}
+.xp-nav-in>a::after{content:"";position:absolute;left:14px;right:14px;bottom:4px;height:2px;border-radius:2px;background:var(--ice);transform:scaleX(0);transform-origin:left;transition:transform .35s var(--ice-ease)}
+.xp-nav-in>a:hover::after,.xp-nav-in>a.on::after{transform:scaleX(1)}
+.xp-nav-in>a.xp-studio{color:var(--ice-2)!important}
+.xp-quote{border-color:var(--ink)!important}
+.xp-quote:hover{background:var(--ice)!important;border-color:var(--ice)!important}
+.xp-mega,.drawer,.xp-sheet{background:rgba(250,252,254,.9)!important;-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur)}
+.xp-tabs,.xp-tabbar{background:rgba(250,252,254,.78)!important;-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur)}
+.promo-top,.topbar,.announce,[data-announce]{background:linear-gradient(90deg,#1d3a5c,#b5162f 50%,#1d3a5c)!important;background-size:200% 100%!important;animation:iceSlide 9s linear infinite}
+@keyframes iceSlide{to{background-position:-200% 0}}
+
+/* ---------- buttons ---------- */
+.btn:not(.ghost){background:var(--ink);border-color:var(--ink);position:relative;overflow:hidden;isolation:isolate;transition:transform .25s var(--ice-ease),box-shadow .25s,background .25s}
+.btn:not(.ghost)::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(110deg,transparent 30%,rgba(255,255,255,.35) 50%,transparent 70%);transform:translateX(-120%);transition:transform .7s var(--ice-ease)}
+.btn:not(.ghost):hover{background:var(--ice-2)!important;border-color:var(--ice-2)!important;transform:translateY(-1px);box-shadow:0 10px 24px -10px var(--ice-glow)}
+.btn:not(.ghost):hover::before{transform:translateX(120%)}
+.btn.ghost{background:rgba(255,255,255,.55)!important;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border-color:rgba(20,32,44,.18)!important}
+.btn.ghost:hover{border-color:var(--ice)!important;color:var(--ice-2)!important}
+.eyebrow{color:var(--ice-2)!important}
+
+/* ---------- cards & sections: soft glass + lift ---------- */
+.sec.alt,.alt{background:linear-gradient(180deg,var(--bg-2),var(--bg))!important}
+.card,.feat,.xp-icons a,.home-services>a,.xp-made a{transition:transform .35s var(--ice-ease),box-shadow .35s,border-color .35s}
+.card:hover,.home-services>a:hover,.xp-made a:hover{transform:translateY(-4px);box-shadow:var(--shadow-lg)}
+.xp-icons a:hover .xp-ic{box-shadow:0 10px 24px -10px var(--ice-glow);transform:translateY(-3px)}
+.xp-ic{transition:transform .35s var(--ice-ease),box-shadow .35s}
+/* the red/pink vehicle drawings (price picker, promo) become blue */
+.vpick img,img[src*="est-"][src*="-wrap"],.xh-car img{filter:hue-rotate(-128deg) saturate(.85)}
+.ice-hero .vpick{display:none!important}
+.ice-vpick .vpick{margin-top:0;background:linear-gradient(135deg,#1a0b0e,#3a0d15 60%,#b5162f);box-shadow:var(--shadow-lg);border:1px solid rgba(255,255,255,.08)}
+.ice-vpick .vpick-grid a{background:rgba(255,255,255,.94)}
+.ice-vpick .vpick-grid span{color:var(--ice-2)!important}
+
+/* ---------- 3D hero ---------- */
+.hhero.ice-hero{position:relative;padding:clamp(26px,4vw,56px) 0 clamp(30px,4vw,60px);overflow:hidden;background:none!important}
+.ice-hero .ih-bg{position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+.ice-hero .ih-bg i{position:absolute;border-radius:50%;filter:blur(60px);opacity:.55;animation:iceFloat 16s ease-in-out infinite alternate}
+.ice-hero .ih-bg i:nth-child(1){width:520px;height:520px;right:-120px;top:-140px;background:#f6d5da}
+.ice-hero .ih-bg i:nth-child(2){width:420px;height:420px;left:-160px;bottom:-200px;background:#eceef1;animation-delay:-6s}
+.ice-hero .ih-bg i:nth-child(3){width:300px;height:300px;right:30%;bottom:-120px;background:#f7e3e6;animation-delay:-11s}
+.ice-hero .ih-bg b{position:absolute;inset:0;background-image:linear-gradient(rgba(20,32,44,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(20,32,44,.045) 1px,transparent 1px);background-size:56px 56px;-webkit-mask-image:radial-gradient(ellipse at 70% 40%,#000 0%,transparent 70%);mask-image:radial-gradient(ellipse at 70% 40%,#000 0%,transparent 70%)}
+@keyframes iceFloat{to{transform:translate3d(-40px,30px,0) scale(1.08)}}
+.ice-hero .wrap.ih{position:relative;z-index:1;display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(16px,3vw,40px);align-items:center}
+.ih-copy{display:flex;flex-direction:column;gap:20px;min-width:0}
+.ih-copy .eyebrow{display:inline-flex;align-items:center;gap:10px;align-self:flex-start;padding:7px 14px 7px 10px;border-radius:999px;background:rgba(255,255,255,.65);border:1px solid var(--glass-line);box-shadow:var(--shadow);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);font-size:12px;letter-spacing:.12em}
+.ih-copy .eyebrow::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--ice);box-shadow:0 0 0 0 var(--ice-glow);animation:icePulse 2s infinite}
+@keyframes icePulse{70%{box-shadow:0 0 0 10px rgba(215,31,58,0)}100%{box-shadow:0 0 0 0 rgba(215,31,58,0)}}
+.ih-copy h1.d1{margin:0;font-size:clamp(34px,3.25vw,54px)!important;line-height:1.08!important;letter-spacing:-.045em!important;font-weight:700!important;text-transform:none!important}
+.ih-copy h1.d1{max-width:none!important;width:auto!important}.ih-copy h1>span{display:block;white-space:nowrap}
+.ih-copy h1>span+span,.ih-copy h1>span+span .ice-w>i{background:linear-gradient(100deg,#8f1024 0%,#d71f3a 35%,#f6a5b0 50%,#d71f3a 65%,#8f1024 100%);background-size:220% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;animation:iceShine 6s linear infinite}
+@keyframes iceShine{to{background-position:-220% 0}}
+.ih-copy .lede{margin:0;max-width:44ch;font-size:clamp(15px,1.15vw,18px);line-height:1.55;color:var(--ink-2)}
+.ih-btns{display:flex;gap:10px;flex-wrap:wrap}
+.ih-chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
+.ih-chips span{display:inline-flex;align-items:center;gap:8px;padding:9px 14px;border-radius:14px;background:rgba(255,255,255,.6);border:1px solid var(--glass-line);box-shadow:0 6px 20px -12px rgba(20,40,70,.35);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);font-size:13px;font-weight:600;color:var(--ink-2)}
+.ih-chips svg{color:var(--ice)}
+.ih-stage{position:relative;aspect-ratio:16/11;min-height:320px}
+.ih-stage .ih-cv{position:absolute;inset:-6% -4% -2%;width:108%;height:108%;display:block;opacity:0;transition:opacity 1.2s var(--ice-ease)}
+.ih-stage.ready .ih-cv{opacity:1}
+.ih-stage .ih-wait{position:absolute;inset:0;display:grid;place-items:center}
+.ih-stage .ih-wait i{width:42px;height:42px;border-radius:50%;border:3px solid rgba(59,130,196,.18);border-top-color:var(--ice);animation:iceSpin .9s linear infinite}
+.ih-stage.ready .ih-wait{display:none}
+@keyframes iceSpin{to{transform:rotate(360deg)}}
+.ih-tag{position:absolute;left:50%;bottom:4%;transform:translateX(-50%);display:flex;align-items:center;gap:12px;padding:10px 12px 10px 16px;border-radius:999px;background:rgba(255,255,255,.62);border:1px solid var(--glass-line);box-shadow:0 18px 40px -18px rgba(20,40,70,.45);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);white-space:nowrap;font-size:13px;color:var(--mut)}
+.ih-tag b{color:var(--ink);font-weight:700;min-width:9.5em;display:inline-block}
+.ih-tag b.flip{animation:iceFlip .5s var(--ice-ease)}
+@keyframes iceFlip{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.ih-dots{display:flex;gap:6px}.ih-dots i{width:14px;height:14px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(0,0,0,.12);transition:transform .3s}
+.ih-dots i.on{transform:scale(1.35);box-shadow:inset 0 0 0 1px rgba(0,0,0,.12),0 0 0 2px #fff,0 0 0 3.5px var(--ice)}
+.ih-float{position:absolute;padding:10px 14px;border-radius:16px;background:rgba(255,255,255,.62);border:1px solid var(--glass-line);box-shadow:0 18px 40px -20px rgba(20,40,70,.45);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);font-size:12px;color:var(--mut);animation:iceBob 6s ease-in-out infinite}
+.ih-float b{display:block;font-size:15px;color:var(--ink)}
+.ih-float.a{left:2%;top:10%}.ih-float.b{right:0;top:22%;animation-delay:-3s}
+@keyframes iceBob{50%{transform:translateY(-10px)}}
+@media(max-width:900px){.ice-hero .wrap.ih{grid-template-columns:1fr}.ih-stage{order:-1;margin-inline:-16px;aspect-ratio:4/3;min-height:240px}.ih-float{display:none}.ih-copy{text-align:start}}
+@media(max-width:560px){.ih-tag{font-size:12px;padding:8px 10px 8px 12px}.ih-tag b{min-width:8em}.ih-chips span{font-size:12px;padding:8px 11px}}
+
+/* home: 3D wrap section + price picker moved under it */
+.home-3d{background:linear-gradient(180deg,transparent,rgba(228,240,251,.55) 30%,transparent)}
+.home-3d .h3d-stage{border-radius:28px;background:radial-gradient(ellipse at 50% 70%,rgba(255,255,255,.9),rgba(232,240,248,.4) 60%,transparent 75%)}
+.home-3d .h3d-col button[aria-pressed=true] i{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--ice)!important}
+.ice-vpick{padding-block:clamp(10px,3vw,40px)}
+
+/* ---------- motion: words rise in, blocks fade up, numbers count ---------- */
+.ice-w{display:inline-block;overflow:hidden;vertical-align:top;padding:0 .06em .2em 0;margin:0 -.06em -.2em 0}
+.ice-w>i{display:inline-block;font-style:normal;transform:translateY(105%);opacity:0;transition:transform .9s var(--ice-ease),opacity .9s var(--ice-ease);transition-delay:calc(var(--i,0) * 55ms)}
+.ice-in .ice-w>i{transform:none;opacity:1}
+.ice-rv{opacity:0;transform:translateY(26px);transition:opacity .9s var(--ice-ease),transform .9s var(--ice-ease);transition-delay:calc(var(--d,0) * 80ms)}
+.ice-rv.ice-in{opacity:1;transform:none}
+.ice-zoom{transform:scale(1.06);transition:transform 1.6s var(--ice-ease)}
+.ice-zoom.ice-in{transform:none}
+@media(prefers-reduced-motion:reduce){.ice-w>i,.ice-rv,.ice-zoom{transform:none!important;opacity:1!important;transition:none!important}.ice-hero .ih-bg i,.ih-float,.ih-copy h1>span+span{animation:none!important}}
+
+/* chat + floating buttons */
+.scw-launch,.scw .scw-launch{background:var(--ice)!important;box-shadow:0 12px 28px -10px var(--ice-glow)!important}
+@media(max-width:560px){.ih-copy h1>span{white-space:normal}}
+html.ice body{overflow-x:clip}
+
+/* 3D Studio entry card (Design Studio page) + menu link */
+.ice-s3-card{display:flex;align-items:center;gap:16px;margin:18px 0 0;padding:16px 20px;border-radius:20px;text-decoration:none;color:#fff;background:linear-gradient(120deg,#14263b,#3a0d15 55%,#d71f3a);box-shadow:var(--shadow-lg);position:relative;overflow:hidden}
+.ice-s3-card::after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 30%,rgba(255,255,255,.18) 50%,transparent 70%);transform:translateX(-100%);animation:iceSweep 4.5s ease-in-out infinite}
+@keyframes iceSweep{60%,100%{transform:translateX(100%)}}
+.ice-s3-ic{display:grid;place-items:center;width:46px;height:46px;border-radius:14px;background:rgba(255,255,255,.14);flex:none}.ice-s3-ic svg{width:22px;height:22px}
+.ice-s3-card b{display:block;font-size:17px}.ice-s3-card small{display:block;color:#f6c9cf;font-size:13.5px;margin-top:2px}
+.ice-s3-card em{margin-inline-start:auto;font-style:normal;font-weight:700;white-space:nowrap;background:#fff;color:#14263b;padding:9px 14px;border-radius:999px;font-size:13.5px}
+.ice-s3w{display:inline-flex}.ice-s3w a{display:inline-flex;align-items:center;height:40px;padding:0 12px;border-radius:10px;color:var(--ice-2);font:600 15px/1 var(--font);text-decoration:none;white-space:nowrap}.ice-s3w a:hover{background:rgba(215,31,58,.16)}
+.xp-nav-in>a,.xp-all{padding-inline:11px!important}.xp-quote{white-space:nowrap}
+@media(max-width:1180px){.ice-s3w{display:none}}
+@media(max-width:700px){.ice-s3-card{flex-wrap:wrap}.ice-s3-card em{margin-inline-start:0}}
+/* Design Studio accents */
+html .studio-cv{--cv-accent:#d71f3a!important}html .print-studio{--studio-accent:#d71f3a!important}
+
+.ice-hero h1 .ice-w,.ice-hero h1 span .ice-w{display:inline-block!important}
+#main .ice-w{display:inline-block!important}
+/* the hero keeps its own layout even when the website editor has moved / restyled these elements */
+html body .ice-hero [data-cms-id]:not(#ice-a):not(#ice-b):not(#ice-c){translate:none!important;rotate:none!important;scale:none!important}
+html body .ice-hero .ih-copy h1.d1:not(#ice-a):not(#ice-b):not(#ice-c){font-size:clamp(34px,3.25vw,54px)!important;line-height:1.08!important;letter-spacing:-.045em!important;font-weight:700!important;text-transform:none!important;max-width:none!important}
+html body .ice-hero .ih-copy h1.d1>span+span{background:linear-gradient(100deg,#8f1024 0%,#d71f3a 35%,#f6a5b0 50%,#d71f3a 65%,#8f1024 100%);background-size:220% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;animation:iceShine 6s linear infinite}
+html body .ice-hero .ih-copy .lede:not(#ice-a):not(#ice-b):not(#ice-c){font-size:clamp(15px,1.15vw,18px)!important;max-width:44ch!important}
+/* hero v2: bigger vehicle, no floor/shadow, only the colour dots under it */
+@media(min-width:901px){html body .ice-hero .wrap.ih{grid-template-columns:minmax(0,.9fr) minmax(0,1.25fr)!important}}
+html body .ice-hero .ih-stage{aspect-ratio:16/12;min-height:380px}
+html body .ice-hero .ih-stage .ih-cv{inset:-6% -6% -2% 0;width:106%;height:108%}
+.ih-tag.ih-tag-dots{padding:9px 12px;bottom:1%}
+.ih-tag.ih-tag-dots .ih-dots{gap:8px}
+@media(max-width:900px){html body .ice-hero .ih-stage{min-height:280px}}
+
+/* ---------- home hero v3: big 3D car on the left (it reaches over the next section), stacked words on the right ---------- */
+html body .hhero.ice-hero.hx{overflow:visible;padding-bottom:0;z-index:2}
+.hhero.hx.hx-has-bg::before{content:"";position:absolute;inset:0;z-index:0;background:var(--hx-bg) center/cover no-repeat;pointer-events:none}
+.hhero.hx.hx-has-bg::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:28%;z-index:0;background:linear-gradient(rgba(247,250,253,0),#f7fafd);pointer-events:none}
+.hhero.hx.hx-has-bg .ih-bg{display:none}
+@media(min-width:901px){html body .ice-hero.hx .wrap.ih{grid-template-columns:minmax(0,1.45fr) minmax(320px,.85fr)!important;gap:clamp(8px,2vw,28px)!important;max-width:1440px}}
+html body .ice-hero.hx .ih-stage{order:-1;aspect-ratio:16/10;min-height:400px;margin:0 -2% -3% -3%;z-index:3}
+html body .ice-hero.hx .ih-stage .ih-cv{inset:-4% -2% -6% -2%;width:104%;height:110%}
+.ice-hero.hx .ih-copy{gap:14px;align-items:flex-start;padding-bottom:clamp(30px,5vw,80px)}
+.ice-hero.hx .ih-copy .eyebrow,.ice-hero.hx .ih-chips{display:none!important}
+.hx-rule{display:flex;align-items:center;gap:14px;width:100%;color:#14202c}
+.hx-rule i{flex:1;height:3px;border-radius:2px;background:#14202c}
+.hx-rule b{font-size:22px;letter-spacing:.25em;line-height:1;color:#14202c}
+.hx-rule2 b{font-size:12.5px;font-weight:800;letter-spacing:.32em;text-transform:uppercase;color:#b5162f}
+.hx-big{margin:0;display:flex;flex-direction:column;line-height:.9;font-weight:900;text-transform:uppercase;letter-spacing:-.02em;color:#0f172a}
+.hx-big span:nth-child(1){font-size:clamp(56px,7.2vw,118px);color:#d71f3a;letter-spacing:-.04em}
+.hx-big span:nth-child(2){font-size:clamp(44px,5.4vw,90px)}
+.hx-big span:nth-child(3){font-size:clamp(30px,3.5vw,58px);color:#b5162f}
+html body .ice-hero.hx .ih-copy h1.d1:not(#ice-a):not(#ice-b):not(#ice-c){font-size:clamp(17px,1.35vw,21px)!important;line-height:1.35!important;letter-spacing:-.01em!important;font-weight:600!important;color:#14202c!important}
+html body .ice-hero.hx .ih-copy h1.d1>span{white-space:normal}
+html body .ice-hero.hx .ih-copy h1.d1>span+span{background:none!important;-webkit-text-fill-color:#b5162f!important;color:#b5162f!important;animation:none!important}
+.ice-hero.hx .ih-copy .lede{font-size:15px;max-width:40ch}
+.ice-hero.hx .ih-tag.ih-tag-dots{bottom:12%}
+@media(max-width:900px){html body .ice-hero.hx .ih-stage{margin:0 -16px;min-height:260px;aspect-ratio:4/3}.ice-hero.hx .ih-copy{align-items:stretch}.hx-big{align-items:flex-start}}
+@media(prefers-reduced-motion:no-preference){.hx-big span{animation:hxUp .8s cubic-bezier(.2,.8,.2,1) both}.hx-big span:nth-child(2){animation-delay:.08s}.hx-big span:nth-child(3){animation-delay:.16s}}
+@keyframes hxUp{from{opacity:0;transform:translateY(22px)}to{opacity:1;transform:none}}
+
+/* ===== Nov 2026: poster style — huge words behind, the object in front, no cards or dark panels ===== */
+/* home hero: spaced eyebrow, one huge line, the turning car in front of it, h1 + buttons under it */
+html body .ice-hero.hx2{padding-top:clamp(18px,3vw,40px)!important;padding-bottom:clamp(20px,3vw,48px)!important;overflow:hidden}
+html body .ice-hero.hx2 .ih-bg{display:none}
+html body .ice-hero.hx2 .wrap.ih{display:flex!important;flex-direction:column;align-items:center;gap:0!important;max-width:1440px}
+.hx2-scene{position:relative;width:100%;height:clamp(340px,44vw,640px)}
+.hx2-eb{position:relative;z-index:1;margin:clamp(6px,1.5vw,18px) 0 0;text-align:center;font:700 clamp(10px,.95vw,14px)/1.2 inherit;letter-spacing:.46em;text-transform:uppercase;color:#121620}
+html body .ice-hero .hx2-big{position:absolute;left:50%;top:clamp(40px,4.8vw,76px);z-index:1;margin:0;white-space:nowrap;pointer-events:none;
+ font-family:Anton,"Archivo Black","Arial Black",Impact,sans-serif!important;font-weight:400!important;font-style:normal!important;text-transform:uppercase;line-height:.86!important;letter-spacing:-.005em!important;color:var(--ice,#d71f3a);
+ font-size:clamp(84px,17.5vw,300px);transform:translate3d(-50%,calc(var(--p,0) * 90px),0) skewX(-8deg) scale(calc(1 - var(--p,0) * .06))}
+html[dir=rtl] .hx2-big{font-family:Lalezar,Vazirmatn,sans-serif}
+html body .ice-hero.hx2 .ih-stage{position:absolute!important;inset:14% -6% -6% -6%!important;margin:0!important;aspect-ratio:auto!important;min-height:0!important;z-index:2}
+html body .ice-hero.hx2 .ih-stage .ih-cv{inset:0!important;width:100%!important;height:100%!important}
+html body .ice-hero.hx2 .ih-tag-dots{position:absolute;left:50%;bottom:2%;transform:translateX(-50%);z-index:3}
+html body .ice-hero.hx2 .ih-copy{align-items:center!important;text-align:center;padding:4px 0 0!important;gap:16px;max-width:760px}
+html body .ice-hero.hx2 .ih-copy .ih-btns{justify-content:center}
+html body .ice-hero.hx2 .ih-copy .lede{margin-inline:auto}
+@media(max-width:900px){.hx2-scene{height:min(92vw,460px)}html body .ice-hero.hx2 .ih-stage{inset:26% -10% 0!important}}
+
+/* price row: big two-line title, the vehicles side by side without cards; hover lifts one */
+html body .ice-vpick .vpick{background:none!important;box-shadow:none!important;border:0!important;padding:clamp(16px,3vw,40px) 0!important;color:#121620}
+html body .ice-vpick .vpick .vp-big{display:flex;flex-direction:column;align-items:center;margin:0 0 6px;text-align:center;font-family:Anton,"Archivo Black","Arial Black",Impact,sans-serif!important;font-weight:400!important;font-style:normal!important;text-transform:uppercase;line-height:.9;letter-spacing:0;font-size:clamp(46px,7.5vw,128px);color:#121620}
+html body .ice-vpick .vpick .vp-big span+span{color:var(--ice,#d71f3a)}
+html body .ice-vpick .vpick>p{text-align:center;color:#4a5260!important;margin:0 auto 20px}
+html body .ice-vpick .vpick-grid{gap:clamp(4px,1vw,14px)!important}
+html body .ice-vpick .vpick-grid a{background:none!important;border:0!important;box-shadow:none!important;transition:transform .35s cubic-bezier(.2,.8,.2,1)}
+html body .ice-vpick .vpick-grid a img{transition:transform .35s cubic-bezier(.2,.8,.2,1),filter .35s;filter:hue-rotate(-128deg) saturate(.85) drop-shadow(0 10px 10px rgba(15,23,42,.12))}
+html body .ice-vpick .vpick-grid a:hover{transform:translateY(-10px)}
+html body .ice-vpick .vpick-grid a:hover img{transform:scale(1.08);filter:hue-rotate(-128deg) saturate(.95) drop-shadow(0 22px 18px rgba(15,23,42,.22))}
+html body .ice-vpick .vpick-grid b{color:#121620!important;font-weight:800}
+html body .ice-vpick .vpick-grid span{opacity:0;transform:translateY(-4px);transition:opacity .25s,transform .25s}
+html body .ice-vpick .vpick-grid a:hover span,html body .ice-vpick .vpick-grid a:focus-visible span{opacity:1;transform:none}
+
+/* promo slider: huge word behind each picture, no dark card */
+html body .promo-band.ice-promo .promo-slider{background:none!important;box-shadow:none!important;color:#121620!important;border:0!important}
+html body .promo-band.ice-promo .promo-slider::before,html body .promo-band.ice-promo .promo-slider::after{display:none!important}
+html body .promo-band.ice-promo .ps-txt *{color:#121620}
+html body .promo-band.ice-promo .ps-txt .ps-eb{color:var(--ice,#d71f3a)!important;letter-spacing:.3em}
+html body .promo-band.ice-promo .ps-txt .ps-btn{color:#fff!important}
+html body .promo-band.ice-promo .ps-txt .ps-btn *{color:#fff}
+html body .promo-band.ice-promo .ps-img{position:relative;overflow:visible!important}
+html body .promo-band.ice-promo .ps-img img{position:relative;z-index:1;filter:drop-shadow(0 24px 22px rgba(15,23,42,.22))}
+html body .promo-band.ice-promo .ps-word{position:absolute;left:50%;top:50%;z-index:0;white-space:nowrap;pointer-events:none;font-family:Anton,"Archivo Black","Arial Black",Impact,sans-serif!important;font-weight:400!important;font-style:normal!important;text-transform:uppercase;line-height:.8;color:var(--ice,#d71f3a);opacity:.95;font-size:clamp(90px,13vw,230px);transform:translate3d(-50%,calc(-50% + var(--p,0) * 70px),0) skewX(-8deg)}
+html body .promo-band.ice-promo .ps-nav{background:#fff!important;color:#121620!important;box-shadow:0 6px 18px rgba(15,23,42,.14)}
+html body .promo-band.ice-promo .ps-dots button{background:#d6d9de}html body .promo-band.ice-promo .ps-dots button.on{background:var(--ice,#d71f3a)}
+
+/* landing pages: big words drift with the scroll */
+.lp-a.par{translate:calc(var(--p,0) * -70px) 0}
+.lp-b.par{translate:calc(var(--p,0) * 70px) 0}
+.lp-img.par{translate:0 calc(var(--p,0) * -40px)}
+html body .promo-band.ice-promo .ps-slide{background:none!important;box-shadow:none!important}
+html body .promo-band.ice-promo .ps-slide::before,html body .promo-band.ice-promo .ps-slide::after{display:none!important}
+html body .promo-band.ice-promo .ps-img img{border-radius:0!important;box-shadow:none!important;background:none!important;mix-blend-mode:normal;object-fit:contain!important;width:118%!important;max-width:none!important;height:auto!important;aspect-ratio:auto!important;margin-left:-9%;filter:drop-shadow(0 26px 24px rgba(15,23,42,.25))}
+/* Design Studio home: room between the site menu, the 3D Studio banner and the studio's own product menu */
+html body .ice-s3-card{margin:clamp(26px,3vw,44px) 0 clamp(22px,2.6vw,36px)!important}
+html body .studio-picker .studio-navigation,html body .print-studio>.studio-navigation{margin-top:clamp(10px,1.6vw,22px)}
+html body .studio-picker .studio-head{margin-top:clamp(26px,3vw,44px)}
+
+/* phones: nothing may push the page sideways (the hero's 3D stage bleeds a little past the edges on purpose) */
+@media(max-width:900px){html,body{overflow-x:clip}html body .hhero.ice-hero{overflow-x:clip}}
+@media(max-width:640px){.hx2-eb{letter-spacing:.2em;font-size:9.5px;white-space:nowrap}html body .ice-hero .hx2-big{top:44px}.hx2-scene{height:82vw}html body .ice-hero.hx2 .ih-stage{inset:22% -8% -6%!important}}
