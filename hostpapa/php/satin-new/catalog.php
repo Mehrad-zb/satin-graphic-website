@@ -56,7 +56,7 @@ function cat_turnaround(string $path): string {
 }
 function cat_with_turnaround(?array $rule): ?array {
     if (!$rule) return $rule;
-    $t = cat_turnaround((string)($rule['path'] ?? ''));
+    $t = (string)($rule['turnaroundText'] ?? '') ?: cat_turnaround((string)($rule['path'] ?? '')); // a product's own production time (e.g. flags) wins
     if ($t !== '') $rule['turnaround'] = $t;
     return $rule;
 }
