@@ -110,7 +110,7 @@ const S3_RE = /^\/satin(?:\/(?:fa|fr|es))?\/design-studio\/3d\/?$/, DS_RE = /^\/
 const S3 = {en: ['3D Studio', 'New: see your design on a 3D vehicle', 'Pick a van, pickup or car, try colours and ready-made designs, and place your logo — live in 3D.', 'Open 3D Studio'], fa: ['استودیوی سه‌بعدی', 'جدید: طرح خود را روی خودروی سه‌بعدی ببینید', 'ون، وانت یا سواری را انتخاب کنید، رنگ و طرح آماده را امتحان کنید و لوگوی خود را بگذارید.', 'ورود به استودیوی سه‌بعدی'], fr: ['Studio 3D', 'Nouveau : votre design sur un véhicule 3D', 'Choisissez un véhicule, essayez couleurs et designs, placez votre logo — en 3D.', 'Ouvrir le Studio 3D'], es: ['Estudio 3D', 'Nuevo: tu diseño en un vehículo 3D', 'Elige un vehículo, prueba colores y diseños y coloca tu logo — en 3D.', 'Abrir Estudio 3D']}[LANG];
 function studio3d() {
   const p = location.pathname;
-  if (S3_RE.test(p)) { const r = document.querySelector('[data-studio3d]'); if (r && !r.dataset.on) { r.dataset.on = 1; import('/satin/wrap3d/studio3d.mjs?v=5').then(m => m.mountStudio3D(r)).catch(e => console.warn('3D studio', e)); } }
+  if (S3_RE.test(p)) { const r = document.querySelector('[data-studio3d]'); if (r && !r.dataset.on) { r.dataset.on = 1; import('/satin/wrap3d/studio3d.mjs?v=6').then(m => m.mountStudio3D(r)).catch(e => console.warn('3D studio', e)); } }
   if (DS_RE.test(p) && !new URLSearchParams(location.search).get('product')) {
     const host = document.querySelector('#main [data-print-studio]');
     if (host && !document.querySelector('.ice-s3-card')) host.insertAdjacentHTML('beforebegin', `<div class="wrap"><a class="ice-s3-card" href="${PRE}/design-studio/3d/"><span class="ice-s3-ic">${IC.cube}</span><span><b>${S3[1]}</b><small>${S3[2]}</small></span><em>${S3[3]} →</em></a></div>`);

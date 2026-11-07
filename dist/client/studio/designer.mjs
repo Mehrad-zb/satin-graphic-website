@@ -212,7 +212,7 @@ export async function mountStudio(root){stylesheet();const host=root.querySelect
  // garment model for the 3D view (garment3d.mjs): T-shirts, polos, hoodies, sweatshirts / long sleeves, caps, beanies
  const g3dKind=()=>{if(!apparel())return null;{const ai=apSync();if(ai&&AK&&AK.includes(ai.kind))return ai.kind;}const c=product.garment?.category,n=String(product.name||product.label||'').toLowerCase();if(c==='hats')return /beanie|knit|toque|cuff/.test(n)?'beanie':'cap';if(c==='hoodies'||/hood/.test(n))return 'hoodie';if(c==='polos'||/polo/.test(n))return 'polo';if(c==='sweatshirts'||c==='long-sleeves'||/sweatshirt/.test(n))return 'sweatshirt';if(c==='t-shirts')return /v-neck|\bv\b|cvc v/.test(n)?'vneck':'tshirt';return null;};
  // vehicles with a matching 3D model (Admin › 3D models) also get the docked live 3D view: the 2D sides are projected on it
- let V3D=null,v3dLoading=false;const veh3d=()=>{if(!vehicle())return null;if(!V3D){if(!v3dLoading){v3dLoading=true;import('/satin/wrap3d/vehicle3dview.mjs?v=7').then(m=>{V3D=m;try{renderStage();}catch{}}).catch(()=>{});}return null;}return V3D.modelForBody(vehicleBody(product,design.options));};
+ let V3D=null,v3dLoading=false;const veh3d=()=>{if(!vehicle())return null;if(!V3D){if(!v3dLoading){v3dLoading=true;import('/satin/wrap3d/vehicle3dview.mjs?v=8').then(m=>{V3D=m;try{renderStage();}catch{}}).catch(()=>{});}return null;}return V3D.modelForBody(vehicleBody(product,design.options));};
  const has3D=()=>aop()||!!g3dKind()||!!veh3d();
  // the six rack garments are designed on a picture of the 3D model itself (white render, tinted to the garment colour by CSS);
  // renders + the model box: /studio/models/renders (tools: grender.js). Print area from the model's print spots (garment3d.mjs).

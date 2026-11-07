@@ -25,7 +25,7 @@ export async function mountVehicle3D(host, {key, colour = '#ffffff', onReady = (
   const scene = new THREE.Scene(); scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), .02).texture;
   // studio light: bright soft key from the front, fill from the other side, a rim from behind and a light sky / ground bounce — the shadow side never goes muddy
   const key0 = new THREE.DirectionalLight(0xffffff, 1.55); key0.position.set(450, 900, 600); const fill0 = new THREE.DirectionalLight(0xf3f6ff, .85); fill0.position.set(-700, 420, 200); const rim0 = new THREE.DirectionalLight(0xffffff, .7); rim0.position.set(-200, 600, -800); const low0 = new THREE.DirectionalLight(0xffffff, .35); low0.position.set(300, 80, 500);
-  scene.add(key0, fill0, rim0, low0, new THREE.HemisphereLight(0xffffff, 0xb9c0c8, .95));
+  const hemi0 = new THREE.HemisphereLight(0xffffff, 0xb9c0c8, .95); scene.add(key0, fill0, rim0, low0, hemi0);
   const camera = new THREE.PerspectiveCamera(30, 1, 5, 20000), controls = new OrbitControls(camera, cv);
   Object.assign(controls, {enableDamping: true, enablePan: false, enableZoom: false, maxPolarAngle: Math.PI * .495});
   cv.addEventListener('wheel', e => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); zoomBy(e.deltaY > 0 ? 1.1 : .9); }, {passive: false});
@@ -45,7 +45,7 @@ export async function mountVehicle3D(host, {key, colour = '#ffffff', onReady = (
   paint.onBeforeCompile = sh => { wrapShader(sh, U); finishShader(sh); }; paint.customProgramCacheKey = () => 'ds-veh3d-fin';
   // finish of the printed wrap (gloss / satin / matte): changes only roughness and clear coat where the artwork covers the body, never the colours
   const FIN = {gloss: [.2, .7, .08], satin: [.45, .2, .4], matte: [.8, 0, .6]};
-  let box = null, disposed = false;
+  let box = null, disposed = false, spaces = null;
   const size = () => { const r = host.getBoundingClientRect(); renderer.setSize(r.width, r.height, false); camera.aspect = r.width / Math.max(1, r.height); camera.updateProjectionMatrix(); };
   const ro = new ResizeObserver(size); ro.observe(host); size();
   function resetView(v = 'front') {
@@ -58,6 +58,8 @@ export async function mountVehicle3D(host, {key, colour = '#ffffff', onReady = (
     const m = buildModel(THREE, await fetchModel(entry), mats, paint); if (disposed) return {update() {}, resetView() {}, dispose() {}};
     scene.add(m.g); box = m; U.bMin.value.set(...m.min); U.bMax.value.set(...m.max); scene.children.find(c => c.geometry?.type === 'PlaneGeometry')?.scale.set(m.size.x * 1.5, m.size.z * 1.25, 1);
     resetView('front'); onReady();
+    // Space: studio, garage, container yard or bright shop (env3d.mjs), each with three light levels
+    import('./env3d.mjs?v=1').then(e => { if (!disposed) spaces = e.addSpaces(THREE, {renderer, scene, host, lights: [[key0, 1.55], [fill0, .85], [rim0, .7], [low0, .35], [hemi0, .95]]}); }).catch(() => {});
   } catch (e) { onError(e); }
   let visible = true; const io = new IntersectionObserver(es => { visible = es[0].isIntersecting; }); io.observe(host);
   renderer.setAnimationLoop(() => { if (!visible || document.hidden) return; controls.update(); renderer.render(scene, camera); });
@@ -72,6 +74,6 @@ export async function mountVehicle3D(host, {key, colour = '#ffffff', onReady = (
       const t = new THREE.CanvasTexture(k === 'T' ? rotTop(im) : im); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; u.value = t;
     }
   }
-  function dispose() { disposed = true; zoomUI?.remove(); renderer.setAnimationLoop(null); ro.disconnect(); io.disconnect(); renderer.dispose(); cv.remove(); }
+  function dispose() { disposed = true; zoomUI?.remove(); spaces?.dispose(); renderer.setAnimationLoop(null); ro.disconnect(); io.disconnect(); renderer.dispose(); cv.remove(); }
   return {update, resetView, dispose, snapshot: () => { renderer.render(scene, camera); return cv.toDataURL('image/png'); }};
 }
