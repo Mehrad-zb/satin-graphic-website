@@ -44,7 +44,8 @@ async function disable(api) {
 async function setPrefs(api, prefs) {
   const reg = await register(); const sub = reg && await reg.pushManager.getSubscription();
   if (!sub) throw new Error('Turn notifications on for this device first.');
-  return api('/push/prefs', { endpoint: sub.endpoint, prefs });
+  // the server forgot this phone (expired on the push service, or removed): register it again with the chosen events
+  return api('/push/prefs', { endpoint: sub.endpoint, prefs }).catch(e => { if (!/not subscribed/i.test(String(e && e.message))) throw e; return api('/push/subscribe', { subscription: sub.toJSON(), prefs }); });
 }
 /** Re-sends the current subscription after the browser rotated it (service worker asks via postMessage). */
 async function resync(api) { try { const reg = await register(); const sub = reg && await reg.pushManager.getSubscription(); if (sub && Notification.permission === 'granted') await api('/push/subscribe', { subscription: sub.toJSON() }); } catch {} }

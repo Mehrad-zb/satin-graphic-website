@@ -445,5 +445,9 @@ function device(ua) {
 }
 
 try { localStorage.setItem('satinStaff', '1'); } catch {}
+// every time the admin opens (or comes back to the front), this phone's push subscription is re-registered on the server,
+// so notifications keep arriving even after the server dropped an expired one
+const pushKeep = () => { try { if (A()?.me && 'Notification' in window && Notification.permission === 'granted') P()?.resync(A().api); } catch {} };
+setTimeout(pushKeep, 4000); document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(pushKeep, 1500); });
 window.SatinPWA = { route, hub, home, poll, checkUpdate, get badges() { return badges; } };
 })();

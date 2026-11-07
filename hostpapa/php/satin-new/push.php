@@ -227,8 +227,8 @@ function push_send_many(array $jobs): array {
             $topic = substr(preg_replace('/[^A-Za-z0-9_-]/', '', (string)($payload['tag'] ?? '')), 0, 32);
             $ch = curl_init($ep);
             curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 10, CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_POSTFIELDS => $body,
-                CURLOPT_HTTPHEADER => array_merge(['Content-Type: application/octet-stream', 'Content-Encoding: aes128gcm', 'TTL: 86400', 'Urgency: high',
-                    'Authorization: vapid t=' . vapid_jwt($aud, $vapid) . ', k=' . $vapid['publicKey']], $topic !== '' ? ['Topic: ' . $topic] : [])]);
+                CURLOPT_HTTPHEADER => array_merge(['Content-Type: application/octet-stream', 'Content-Encoding: aes128gcm', 'TTL: 2419200', 'Urgency: high',
+                    'Authorization: vapid t=' . vapid_jwt($aud, $vapid) . ', k=' . $vapid['publicKey']], [] /* no Topic header: a phone that was offline gets every message, not just the last of each kind */)]);
             curl_multi_add_handle($mh, $ch); $handles[$i] = [$ch, $s['id']];
         } catch (Throwable $e) { error_log('satin push encrypt: ' . $e->getMessage()); }
     }
@@ -344,7 +344,7 @@ function push_admin_route(string $r, string $method): void {
         $v = body_json(4000);
         $q = $pdo->prepare('UPDATE push_subscriptions SET prefs = ? WHERE endpoint_hash = ? AND user_id = ?');
         $q->execute([json_encode(push_prefs_clean($v['prefs'] ?? null)), hash('sha256', (string)($v['endpoint'] ?? '')), $u['id']]);
-        if (!$q->rowCount()) json_out(['error' => 'This device is not subscribed. Turn notifications on first.'], 404);
+        if (!$q->rowCount()) { /* MySQL counts only changed rows: saving the same choices is fine */ $ex = $pdo->prepare('SELECT 1 FROM push_subscriptions WHERE endpoint_hash = ? AND user_id = ?'); $ex->execute([hash('sha256', (string)($v['endpoint'] ?? '')), $u['id']]); if (!$ex->fetch()) json_out(['error' => 'This device is not subscribed. Turn notifications on first.'], 404); }
         json_out(['ok' => true]);
     }
     if ($r === '/push/unsubscribe' && $method === 'POST') {
