@@ -1,7 +1,7 @@
 // Apparel landing (Satin Ice): six garments hanging side-on on a 3D clothing rack. Hover (or tap) one and it swings round to
 // face you; click "Design it" and the Design Studio opens with that garment in 3D. Models: /studio/models/*.g3dz.
 import {loadThree} from '/satin/wrap3d/engine.mjs?v=1';
-import {loadG3D} from '/studio/garment3d.mjs?v=10';
+import {loadG3D} from '/studio/garment3d.mjs?v=11';
 
 const LANG = (location.pathname.match(/^\/satin\/(fa|fr|es)(?=\/|$)/) || [])[1] || 'en';
 const PRE = LANG === 'en' ? '/satin' : '/satin/' + LANG;

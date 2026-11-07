@@ -288,7 +288,7 @@ vec4 decal(sampler2D t, int i) {
   }
   function frame(view = 'front') {
     if (!box) return; const sz = box.getSize(new THREE.Vector3()), hat = cfg.cam === 'hat';
-    const ty = hat ? sz.y * 0.5 : sz.y * 0.52, dist = Math.max(sz.x * (hat ? 1.2 : 0.9), sz.y * 1.25, hat ? sz.z * 1.05 : 0) / (2 * Math.tan(THREE.MathUtils.degToRad(14))) * 1.05;
+    const ty = hat ? sz.y * 0.5 : sz.y * 0.52, asp = Math.min(1, camera.aspect || 1), dist = Math.max(sz.x * (hat ? 1.2 : 0.95) / asp, sz.y * 1.25, hat ? sz.z * 1.05 : 0) / (2 * Math.tan(THREE.MathUtils.degToRad(14))) * 1.05;
     const a = {front: 0.18, back: Math.PI + 0.18, left: Math.PI / 2, right: -Math.PI / 2}[view] ?? 0.18, lift = hat ? 0.35 : 0.12;
     camera.position.set(Math.sin(a) * dist, ty + dist * lift, Math.cos(a) * dist); controls.target.set(0, ty, 0);
     controls.minDistance = dist * 0.45; controls.maxDistance = dist * 1.8; camera.near = dist / 50; camera.far = dist * 10; camera.updateProjectionMatrix(); controls.update();
