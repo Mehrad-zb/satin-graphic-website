@@ -230,7 +230,34 @@ function holdVideo() {
   const io = new IntersectionObserver(es => { if (!es.some(e => e.isIntersecting)) return; io.disconnect(); srcs.forEach((x, i) => keep[i] && x.setAttribute('src', keep[i])); v.preload = 'auto'; v.load(); }, {rootMargin: '900px 0px'});
   io.observe(sec);
 }
-function run() { try { if (HOME_RE.test(location.pathname)) holdVideo(); heroUp(); placePicker(); promo(); apparel(); landing(); studio3d(); tools(); motion(); parallax(); } catch (e) { console.warn('ice theme', e); } }
+/* ---------- flags page: artwork guidelines + downloadable feather flag templates (PDF, Illustrator-ready) ---------- */
+const FL_RE = /^\/satin(?:\/(?:fa|fr|es))?\/print-shop\/large-format\/flags\/?$/;
+const FT = {
+  en: ['Artwork guidelines & templates', 'Download the template for your flag size, place your design on it, then remove the guide layer before you send it.', ['Keep text and logos 0.5″ inside the green safe line', 'Extend backgrounds to the blue bleed line (0.125″ each side)', 'CMYK, images at least 100 dpi at full size', 'Convert all text to outlines; send PDF, AI or EPS'], 'Download template', 'Full artwork guidelines', ['Small', 'Medium', 'Large']],
+  fa: ['راهنمای طراحی و تمپلیت‌ها', 'تمپلیت اندازه پرچم خود را دانلود کنید، طرح را روی آن بگذارید و قبل از ارسال، لایه راهنما را حذف کنید.', ['متن و لوگو حداقل ۰٫۵ اینچ داخل خط سبز (محدوده امن)', 'پس‌زمینه تا خط آبی (بلید ۰٫۱۲۵ اینچ از هر طرف) ادامه پیدا کند', 'رنگ CMYK و عکس‌ها حداقل ۱۰۰ dpi در اندازه واقعی', 'همه متن‌ها Outline شوند؛ فایل PDF، AI یا EPS بفرستید'], 'دانلود تمپلیت', 'راهنمای کامل طراحی', ['کوچک', 'متوسط', 'بزرگ']],
+  fr: ['Guide graphique et gabarits', 'Téléchargez le gabarit de votre format, placez votre design, puis supprimez le calque guide avant l’envoi.', ['Textes et logos à 0,5″ à l’intérieur de la ligne verte', 'Fonds prolongés jusqu’à la ligne bleue (fond perdu 0,125″)', 'CMJN, images d’au moins 100 dpi en taille réelle', 'Textes vectorisés ; envoyez PDF, AI ou EPS'], 'Télécharger le gabarit', 'Guide graphique complet', ['Petit', 'Moyen', 'Grand']],
+  es: ['Guía de arte y plantillas', 'Descarga la plantilla de tu tamaño, coloca tu diseño y elimina la capa guía antes de enviarla.', ['Textos y logos 0.5″ dentro de la línea verde', 'Fondos hasta la línea azul (sangrado de 0.125″)', 'CMYK, imágenes de al menos 100 dpi a tamaño real', 'Textos convertidos a contornos; envía PDF, AI o EPS'], 'Descargar plantilla', 'Guía de arte completa', ['Pequeña', 'Mediana', 'Grande']]
+}[LANG];
+const FLAG_TPL = [['25″ × 79″', 'Small-25x79'], ['26″ × 116″', 'Medium-26x116'], ['31″ × 157″', 'Large-31x157']];
+function flagTemplates() {
+  if (!FL_RE.test(location.pathname) || document.querySelector('#main .ice-ftpl')) return;
+  const secs = [...document.querySelectorAll('#main section.sec')]; if (!secs.length) return;
+  const after = secs.find(x => /file|fichier|archivo|فایل/i.test(x.querySelector('h2')?.textContent || '')) || secs[1] || secs[0];
+  if (!document.getElementById('ice-ftpl-css')) { const st = document.createElement('style'); st.id = 'ice-ftpl-css'; st.textContent = `.ice-ftpl .wrap>p.lede{max-width:680px;color:var(--mut,#667385)}
+.ice-ftpl-g{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:22px 0 18px}
+.ice-ftpl-g a{display:flex;gap:16px;align-items:center;padding:16px;border-radius:18px;background:var(--card,#fff);border:1px solid var(--line,#dfe5ec);color:var(--ink,#14202c);text-decoration:none;box-shadow:var(--shadow);transition:transform .25s,border-color .25s}
+.ice-ftpl-g a:hover{transform:translateY(-3px);border-color:var(--accent,#d71f3a)}
+.ice-ftpl-g svg{flex:none;width:34px;height:88px}.ice-ftpl-g b{display:block;font-size:16px}.ice-ftpl-g small{display:block;color:var(--mut,#667385);margin:2px 0 8px}
+.ice-ftpl-g em{font-style:normal;font-weight:700;font-size:13px;color:var(--accent,#d71f3a)}
+.ice-ftpl ul{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 24px;padding:0;margin:0 0 16px;list-style:none}
+.ice-ftpl li{position:relative;padding-inline-start:22px;font-size:14.5px}.ice-ftpl li:before{content:"";position:absolute;inset-inline-start:0;top:.45em;width:10px;height:10px;border-radius:50%;background:var(--accent,#d71f3a)}
+@media(max-width:760px){.ice-ftpl-g,.ice-ftpl ul{grid-template-columns:1fr}}`; document.head.append(st); }
+  const flag = '<svg viewBox="0 0 34 88" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 86V4" stroke-linecap="round"/><path d="M5 4c14 0 24 10 24 28v40H5" fill="var(--accent-soft,#fdecee)" stroke="var(--accent,#d71f3a)"/></svg>';
+  after.insertAdjacentHTML('afterend', `<section class="sec ice-ftpl" id="artwork-templates" data-cms-skip><div class="wrap"><h2>${FT[0]}</h2><p class="lede">${FT[1]}</p>
+<div class="ice-ftpl-g">${FLAG_TPL.map(([sz, f], i) => `<a href="/satin/templates/feather-flags/Satin-Graphic-Feather-Flag-${f}-template.pdf" download><span>${flag}</span><span><b>${FT[5][i]} · ${sz}</b><small>PDF · Illustrator</small><em>${FT[3]} ↓</em></span></a>`).join('')}</div>
+<ul>${FT[2].map(t => `<li>${t}</li>`).join('')}</ul><a class="btn ghost" href="${PRE}/artwork-guidelines/">${FT[4]} →</a></div></section>`);
+}
+function run() { try { if (HOME_RE.test(location.pathname)) holdVideo(); heroUp(); placePicker(); promo(); apparel(); landing(); studio3d(); tools(); flagTemplates(); motion(); parallax(); } catch (e) { console.warn('ice theme', e); } }
 document.documentElement.classList.add('ice');
 const onScroll = () => document.documentElement.classList.toggle('ice-scrolled', scrollY > 8);
 addEventListener('scroll', onScroll, {passive: true}); onScroll();

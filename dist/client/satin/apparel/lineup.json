@@ -1,0 +1,619 @@
+{
+ "updatedAt": "2026-11-09T16:19:25.202326Z",
+ "items": [
+  {
+   "id": "tshirt",
+   "name": "Classic Cotton Tee",
+   "fa": "تی‌شرت نخی کلاسیک",
+   "kind": "tshirt",
+   "product": "apparel-men-g500",
+   "colour": "White",
+   "note": "Gildan Heavy Cotton G500",
+   "model": "/satin/apparel/models/tshirt.glb",
+   "enabled": true,
+   "ink": {
+    "front": [
+     [
+      12,
+      16
+     ],
+     [
+      0,
+      0.12
+     ],
+     [
+      0.36,
+      0.48
+     ]
+    ],
+    "back": [
+     [
+      12,
+      16
+     ],
+     [
+      0,
+      0.18
+     ],
+     [
+      0.36,
+      0.48
+     ]
+    ]
+   }
+  },
+  {
+   "id": "tee-premium",
+   "name": "Premium Soft Tee",
+   "fa": "تی‌شرت سافت پریمیوم",
+   "kind": "tshirt",
+   "product": "apparel-men-g640",
+   "colour": "Black",
+   "note": "Gildan Softstyle G640",
+   "model": "/satin/apparel/models/tee-premium.glb",
+   "enabled": true,
+   "ink": {
+    "front": [
+     [
+      12,
+      16
+     ],
+     [
+      0.015,
+      0.15
+     ],
+     [
+      0.32,
+      0.427
+     ]
+    ],
+    "back": [
+     [
+      12,
+      16
+     ],
+     [
+      0.015,
+      0.19
+     ],
+     [
+      0.32,
+      0.427
+     ]
+    ]
+   }
+  },
+  {
+   "id": "hoodie",
+   "name": "Heavy Blend Hoodie",
+   "fa": "هودی ضخیم",
+   "kind": "hoodie",
+   "product": "apparel-men-g185",
+   "colour": "Black",
+   "note": "Gildan Heavy Blend G185",
+   "model": "/satin/apparel/models/hoodie.glb",
+   "enabled": true,
+   "ink": {
+    "front": [
+     [
+      12,
+      12
+     ],
+     [
+      0,
+      0.11
+     ],
+     [
+      0.32,
+      0.32
+     ]
+    ],
+    "back": [
+     [
+      12,
+      16
+     ],
+     [
+      0,
+      -0.02
+     ],
+     [
+      0.34,
+      0.453
+     ]
+    ]
+   }
+  },
+  {
+   "id": "crewneck",
+   "name": "Crewneck Sweatshirt",
+   "fa": "سویشرت یقه‌گرد",
+   "kind": "sweatshirt",
+   "product": "apparel-men-g180",
+   "colour": "Navy",
+   "note": "Gildan Heavy Blend G180",
+   "model": "/satin/apparel/models/crewneck.glb",
+   "enabled": true,
+   "ink": {
+    "front": [
+     [
+      12,
+      16
+     ],
+     [
+      0,
+      0.15
+     ],
+     [
+      0.32,
+      0.427
+     ]
+    ],
+    "back": [
+     [
+      12,
+      16
+     ],
+     [
+      0,
+      0.2
+     ],
+     [
+      0.32,
+      0.427
+     ]
+    ]
+   }
+  },
+  {
+   "id": "polo",
+   "name": "Performance Polo",
+   "fa": "پولو اسپرت",
+   "kind": "polo",
+   "product": "apparel-men-88181",
+   "colour": "True Royal",
+   "note": "Core 365 88181",
+   "model": "/satin/apparel/models/polo.glb",
+   "enabled": true,
+   "ink": {
+    "front": [
+     [
+      10,
+      13.3
+     ],
+     [
+      0,
+      0.1
+     ],
+     [
+      0.3,
+      0.4
+     ]
+    ],
+    "back": [
+     [
+      12,
+      16
+     ],
+     [
+      0,
+      0.17
+     ],
+     [
+      0.33,
+      0.44
+     ]
+    ]
+   }
+  },
+  {
+   "id": "cap",
+   "name": "Structured Baseball Cap",
+   "fa": "کلاه نقاب‌دار",
+   "kind": "cap",
+   "product": "apparel-hats-6277",
+   "colour": "Black",
+   "note": "Flexfit 6277",
+   "model": "/satin/apparel/models/cap.glb",
+   "enabled": true,
+   "ink": {
+    "front": [
+     [
+      4.5,
+      2.25
+     ],
+     [
+      0,
+      0.08
+     ],
+     [
+      0.5,
+      0.25
+     ]
+    ]
+   }
+  },
+  {
+   "id": "polo-pocket",
+   "name": "Pocket Polo",
+   "fa": "پولو جیب‌دار",
+   "kind": "polo",
+   "product": "apparel-men-7006",
+   "colour": "Light Blue Heather",
+   "note": "M&O 7006",
+   "model": "/satin/apparel/models/polo-pocket.glb",
+   "enabled": false,
+   "ink": {
+    "front": [
+     [
+      10,
+      13.3
+     ],
+     [
+      0,
+      0.1
+     ],
+     [
+      0.3,
+      0.4
+     ]
+    ],
+    "back": [
+     [
+      12,
+      16
+     ],
+     [
+      0,
+      0.17
+     ],
+     [
+      0.33,
+      0.44
+     ]
+    ]
+   }
+  },
+  {
+   "id": "hoodie-premium",
+   "name": "Premium Pullover Hoodie",
+   "fa": "هودی پریمیوم",
+   "kind": "hoodie",
+   "product": "apparel-men-3719",
+   "colour": "Dk Gray Heather",
+   "note": "Bella + Canvas 3719",
+   "model": "/satin/apparel/models/hoodie-premium.glb",
+   "enabled": false,
+   "ink": {
+    "front": [
+     [
+      12,
+      12
+     ],
+     [
+      0,
+      0.07
+     ],
+     [
+      0.3,
+      0.3
+     ]
+    ],
+    "back": [
+     [
+      12,
+      16
+     ],
+     [
+      0,
+      -0.105
+     ],
+     [
+      0.34,
+      0.453
+     ]
+    ]
+   }
+  },
+  {
+   "id": "polo-classic",
+   "name": "Classic Piqué Polo",
+   "fa": "پولو پیکه کلاسیک",
+   "kind": "polo",
+   "product": "apparel-men-7002",
+   "colour": "",
+   "note": "M&O 7002",
+   "model": "/satin/apparel/models/polo-classic.glb",
+   "enabled": false,
+   "ink": {
+    "front": [
+     [
+      10,
+      13.3
+     ],
+     [
+      0,
+      0
+     ],
+     [
+      0.3,
+      0.4
+     ]
+    ],
+    "back": [
+     [
+      12,
+      16
+     ],
+     [
+      0,
+      0.11
+     ],
+     [
+      0.33,
+      0.44
+     ]
+    ]
+   }
+  },
+  {
+   "id": "vneck-tee",
+   "name": "V-Neck Tee",
+   "fa": "تی‌شرت یقه هفت",
+   "kind": "vneck",
+   "product": "apparel-men-g64v",
+   "colour": "Navy",
+   "note": "Gildan Softstyle V-neck G64V",
+   "model": "/satin/apparel/models/vneck-tee.glb",
+   "enabled": false,
+   "ink": {
+    "front": [
+     [
+      12,
+      16
+     ],
+     [
+      0,
+      0.055
+     ],
+     [
+      0.32,
+      0.427
+     ]
+    ],
+    "back": [
+     [
+      12,
+      16
+     ],
+     [
+      0,
+      0.2
+     ],
+     [
+      0.32,
+      0.427
+     ]
+    ]
+   }
+  },
+  {
+   "id": "hoodie-oversized",
+   "name": "Oversized Hoodie",
+   "fa": "هودی اورسایز",
+   "kind": "hoodie",
+   "product": "apparel-men-s700",
+   "colour": "Black",
+   "note": "Champion S700",
+   "model": "/satin/apparel/models/hoodie-oversized.glb",
+   "enabled": false,
+   "ink": {
+    "front": [
+     [
+      12,
+      12
+     ],
+     [
+      0,
+      -0.07
+     ],
+     [
+      0.3,
+      0.3
+     ]
+    ],
+    "back": [
+     [
+      12,
+      16
+     ],
+     [
+      0,
+      -0.085
+     ],
+     [
+      0.34,
+      0.453
+     ]
+    ]
+   }
+  },
+  {
+   "id": "zip-hoodie",
+   "name": "Zip-Up Hoodie",
+   "fa": "هودی زیپ‌دار",
+   "kind": "hoodie",
+   "product": "apparel-men-g185",
+   "colour": "Navy",
+   "note": "Priced as Gildan G185",
+   "model": "/satin/apparel/models/zip-hoodie.glb",
+   "enabled": false,
+   "ink": {
+    "front": [
+     [
+      4,
+      4
+     ],
+     [
+      0.12,
+      0.08
+     ],
+     [
+      0.1,
+      0.1
+     ]
+    ],
+    "back": [
+     [
+      12,
+      16
+     ],
+     [
+      0,
+      -0.025
+     ],
+     [
+      0.34,
+      0.453
+     ]
+    ]
+   }
+  },
+  {
+   "id": "crop-hoodie",
+   "name": "Women's Cropped Hoodie",
+   "fa": "هودی کراپ زنانه",
+   "kind": "hoodie",
+   "product": "apparel-youth-g185b",
+   "colour": "Light Pink",
+   "note": "Priced as Gildan G185B",
+   "model": "/satin/apparel/models/crop-hoodie.glb",
+   "enabled": false,
+   "ink": {
+    "front": [
+     [
+      10,
+      10
+     ],
+     [
+      0,
+      -0.07
+     ],
+     [
+      0.3,
+      0.3
+     ]
+    ],
+    "back": [
+     [
+      11,
+      11
+     ],
+     [
+      0,
+      -0.06
+     ],
+     [
+      0.32,
+      0.32
+     ]
+    ]
+   }
+  },
+  {
+   "id": "tank-women",
+   "name": "Women's Fitted Tank",
+   "fa": "تاپ زنانه",
+   "kind": "tank",
+   "product": "apparel-women-b8800",
+   "colour": "Black",
+   "note": "Bella + Canvas B8800",
+   "model": "/satin/apparel/models/tank-women.glb",
+   "enabled": false,
+   "ink": {
+    "front": [
+     [
+      10,
+      13.3
+     ],
+     [
+      0,
+      0.115
+     ],
+     [
+      0.32,
+      0.427
+     ]
+    ],
+    "back": [
+     [
+      10,
+      13.3
+     ],
+     [
+      0,
+      0.2
+     ],
+     [
+      0.32,
+      0.427
+     ]
+    ]
+   }
+  },
+  {
+   "id": "joggers",
+   "name": "Fleece Joggers",
+   "fa": "شلوار اسلش",
+   "kind": "joggers",
+   "product": "apparel-men-g180",
+   "colour": "Black",
+   "note": "Priced as Gildan G180",
+   "model": "/satin/apparel/models/joggers.glb",
+   "enabled": false,
+   "ink": {
+    "front": [
+     [
+      4,
+      5
+     ],
+     [
+      0.09,
+      0.25
+     ],
+     [
+      0.1,
+      0.125
+     ]
+    ]
+   }
+  },
+  {
+   "id": "bucket-hat",
+   "name": "Bucket Hat",
+   "fa": "کلاه باکت",
+   "kind": "bucket",
+   "product": "apparel-hats-6245cm",
+   "colour": "Black",
+   "note": "Priced as Yupoong 6245CM",
+   "model": "/satin/apparel/models/bucket-hat.glb",
+   "enabled": false,
+   "ink": {
+    "front": [
+     [
+      4.5,
+      2.25
+     ],
+     [
+      0,
+      0.06
+     ],
+     [
+      0.6,
+      0.3
+     ]
+    ]
+   }
+  }
+ ]
+}
