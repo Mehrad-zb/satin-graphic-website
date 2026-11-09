@@ -344,6 +344,11 @@ function flagInfo() {
 .fi-g{display:grid;gap:14px}.fi-3{grid-template-columns:repeat(3,minmax(0,1fr))}.fi-4{grid-template-columns:repeat(4,minmax(0,1fr))}
 .fi-c{padding:18px;border-radius:18px;background:var(--card,#fff);border:1px solid var(--line,#dfe5ec);box-shadow:var(--shadow)}
 .fi-c b{display:block;font-size:16px;margin-bottom:4px}.fi-c p{margin:0;font-size:14px;line-height:1.5;color:var(--mut,#667385)}
+.fi-art.fi-photo{background:#fff}.fi-art.fi-photo img{width:100%;height:100%;object-fit:contain;mix-blend-mode:multiply}
+.fi-sz2{display:grid;grid-template-columns:minmax(0,520px) 1fr;gap:28px;align-items:center}.fi-sz2 img{width:100%;height:auto;border-radius:18px}
+.fi-sz2 ul{list-style:none;margin:0;padding:0;display:grid;gap:12px}.fi-sz2 li{padding:16px 18px;border-radius:16px;background:var(--card,#fff);border:1px solid var(--line,#dfe5ec)}.fi-sz2 li b{display:block;font-size:17px}.fi-sz2 li span,.fi-sz2 li small{display:block;color:var(--mut,#667385)}
+.fi-hw{margin:18px 0 0;max-width:620px}.fi-hw img{width:100%;height:auto;border-radius:18px;border:1px solid var(--line,#dfe5ec)}
+@media(max-width:760px){.fi-sz2{grid-template-columns:1fr}}
 .fi-art{display:grid;place-items:center;height:150px;margin:-4px -4px 12px;border-radius:12px;background:linear-gradient(180deg,#f6f7f9,#eef1f4);color:#2b2f35}.fi-art svg{height:128px;width:auto}
 .fi-sizes{display:flex;align-items:flex-end;gap:clamp(18px,5vw,64px);padding:20px 24px 0;border-radius:18px;background:linear-gradient(180deg,#f6f7f9,#eef1f4);overflow:hidden}
 .fi-sizes figure{margin:0;text-align:center;display:flex;flex-direction:column;align-items:center}.fi-sizes svg{width:auto;color:#2b2f35}.fi-sizes figcaption{padding:10px 0 16px}.fi-sizes figcaption b{display:block}.fi-sizes small{color:var(--mut,#667385);display:block}
@@ -355,12 +360,13 @@ function flagInfo() {
 @media(max-width:520px){.fi-4{grid-template-columns:1fr}.fi-sizes{gap:14px;padding:16px 10px 0}.fi-sizes figcaption{font-size:12.5px}}`; document.head.append(st); }
   const H = [90, 120, 150], sizes = FIL.sizes.map(([n, t, pr], i) => `<figure>${fsvg(FLAGP(14, 6, H[i]) + `<path d="M14 ${6 + H[i]}v8M2 ${20 + H[i]}l12-6 12 6"/>`, `0 0 64 ${24 + H[i]}`).replace('<svg ', `<svg style="height:${(24 + H[i]) * 1.15}px" `)}<figcaption><b>${n}</b><small>${t}</small><small>${pr}</small></figcaption></figure>`).join('');
   const person = `<figure class="fi-person">${fsvg('<circle cx="16" cy="10" r="7"/><path d="M16 18v34M4 30l12-8 12 8M8 84l8-32 8 32"/>', '0 0 32 88').replace('<svg ', '<svg style="height:' + 88 * 1.15 * .62 + 'px" ')}<figcaption><small>6 ft</small></figcaption></figure>`;
-  const card = (art, [b, p]) => `<div class="fi-c">${art ? `<div class="fi-art">${art}</div>` : ''}<b>${b}</b><p>${p}</p></div>`;
+  const ph = (f, alt) => `<img src="/satin/img/flags/${f}.png" alt="${alt}" loading="lazy" decoding="async">`;
+  const card = (art, [b, p]) => `<div class="fi-c">${art ? `<div class="fi-art${art.startsWith('<img') ? ' fi-photo' : ''}">${art}</div>` : ''}<b>${b}</b><p>${p}</p></div>`;
   const html = `<section class="sec ice-finfo" id="flag-details" data-cms-skip><div class="wrap"><span class="eyebrow">${FIL.eb}</span><h2>${FIL.h}</h2><p class="lede">${FIL.lede}</p>
-<div class="fi-g fi-3" style="margin-top:22px">${FIL.print.map(x => card('', x)).join('')}</div>
-<h3>${FIL.sizesH}</h3><div class="fi-sizes">${sizes}${person}</div>
-<h3>${FIL.kitsH}</h3><p class="lede">${FIL.kitsP}</p><div class="fi-g fi-4">${FIL.kits.map((x, i) => card(ART[['spike', 'cross', 'both', 'flag'][i]], x)).join('')}</div>
-<h3>${FIL.basesH}</h3><div class="fi-g fi-4">${FIL.bases.map((x, i) => card(ART[['heavy', 'plate', 'water', 'wheel'][i]], x)).join('')}</div>
+<div class="fi-g fi-3" style="margin-top:22px">${FIL.print.map((x, i) => card(i === 1 ? '' : i ? `<img src="/satin/img/flags/print-sides.webp" alt="${x[0]}" loading="lazy">` : ph('fabric', x[0]), x)).join('')}</div>
+<h3>${FIL.sizesH}</h3><div class="fi-sz2"><img src="/satin/img/flags/sizes.webp" width="740" height="740" alt="${FIL.sizesH}" loading="lazy"><ul>${FIL.sizes.map(([n, t, pr]) => `<li><b>${n}</b><span>${t}</span><small>${pr}</small></li>`).join('')}</ul></div>
+<h3>${FIL.kitsH}</h3><p class="lede">${FIL.kitsP}</p><div class="fi-g fi-4">${FIL.kits.map((x, i) => card(i < 3 ? ph(['kit-a', 'kit-b', 'kit-c'][i], x[0]) : ART.flag, x)).join('')}</div>
+<figure class="fi-hw"><img src="/satin/img/flags/hardware.webp" width="740" height="740" alt="${FIL.kitsH}" loading="lazy"></figure><h3>${FIL.basesH}</h3><div class="fi-g fi-4">${FIL.bases.map((x, i) => card(ph(['base-heavy-cross', 'base-metal-plate', 'base-water-bag', 'base-under-wheel'][i], x[0]), x)).join('')}</div>
 <h3>${FIL.specH}</h3><table class="fi-spec"><tbody>${FIL.spec.map(([a, b]) => `<tr><th scope="row">${a}</th><td>${b}</td></tr>`).join('')}</tbody></table>
 <h3>${FIL.useH}</h3><ul class="fi-use">${FIL.use.map(u => `<li>${u}</li>`).join('')}</ul></div></section>`;
   (anchor.parentElement?.closest('#main section') || anchor).insertAdjacentHTML('afterend', html); // after the whole options & pricing section
