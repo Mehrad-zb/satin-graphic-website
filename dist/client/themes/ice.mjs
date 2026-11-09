@@ -371,7 +371,17 @@ function flagInfo() {
 <h3>${FIL.useH}</h3><ul class="fi-use">${FIL.use.map(u => `<li>${u}</li>`).join('')}</ul></div></section>`;
   (anchor.parentElement?.closest('#main section') || anchor).insertAdjacentHTML('afterend', html); // after the whole options & pricing section
 }
-function run() { try { if (HOME_RE.test(location.pathname)) holdVideo(); heroUp(); placePicker(); promo(); apparel(); landing(); studio3d(); tools(); flagTemplates(); flagInfo(); templatesPage(); motion(); parallax(); } catch (e) { console.warn('ice theme', e); } }
+/* ---------- phones: a search button always in the header bar, next to the cart (the wide search field can scroll away) ---------- */
+function phoneSearch() {
+  const right = document.querySelector('header.hdr .bar .right'); if (!right || right.querySelector('.ice-msearch')) return;
+  if (!document.getElementById('ice-msearch-css')) { const st = document.createElement('style'); st.id = 'ice-msearch-css'; st.textContent = `.ice-msearch{display:none;align-items:center;justify-content:center;width:42px;height:42px;border:0;border-radius:12px;background:rgba(20,32,44,.06);color:var(--ink,#14202c);cursor:pointer;flex:none}
+@media(max-width:960px){.ice-msearch{display:inline-flex}}`; document.head.append(st); }
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'ice-msearch'; b.setAttribute('aria-label', LANG === 'fa' ? 'جستجو' : LANG === 'fr' ? 'Rechercher' : LANG === 'es' ? 'Buscar' : 'Search');
+  b.innerHTML = '<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>';
+  b.onclick = () => { if (window.satinOpenSearch) window.satinOpenSearch(); else (document.querySelector('.hdr .xp-search') || document.querySelector('.sx-hbtn'))?.click(); };
+  right.prepend(b);
+}
+function run() { try { if (HOME_RE.test(location.pathname)) holdVideo(); heroUp(); placePicker(); promo(); apparel(); landing(); studio3d(); tools(); flagTemplates(); flagInfo(); templatesPage(); phoneSearch(); motion(); parallax(); } catch (e) { console.warn('ice theme', e); } }
 document.documentElement.classList.add('ice');
 const onScroll = () => document.documentElement.classList.toggle('ice-scrolled', scrollY > 8);
 addEventListener('scroll', onScroll, {passive: true}); onScroll();
