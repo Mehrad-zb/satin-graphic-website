@@ -29,6 +29,8 @@ const CSS = `.ap-rack-page{grid-column:1/-1;width:100%;min-width:0;padding:clamp
 .ap-stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:pan-y;outline:none}
 .ap-wait{position:absolute;inset:0;display:grid;place-items:center}.ap-wait i{width:40px;height:40px;border-radius:50%;border:3px solid rgba(59,130,196,.18);border-top-color:var(--ice,#d71f3a);animation:iceSpin .9s linear infinite}
 .ap-stage.ready .ap-wait{display:none}
+.ap-stage.ap-photo{height:auto!important;width:calc(100% - 32px);max-width:760px;margin:8px auto 18px!important;background:none}
+.ap-stage.ap-photo img{display:block;width:100%;height:auto;border-radius:18px;box-shadow:0 18px 40px -18px rgba(20,32,44,.35)}
 .ap-hint{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;background:rgba(255,255,255,.7);border:1px solid rgba(255,255,255,.8);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);box-shadow:0 10px 30px -18px rgba(20,40,70,.5);font-size:13px;color:var(--mut);white-space:nowrap}
 .ap-hint i{width:8px;height:8px;border-radius:50%;background:#22c55e;box-shadow:0 0 0 3px #22c55e33}
 .ap-tip{position:absolute;z-index:3;transform:translate(-50%,-100%);pointer-events:none;opacity:0;transition:opacity .25s,transform .25s;padding:12px 14px;border-radius:16px;background:rgba(255,255,255,.82);border:1px solid rgba(255,255,255,.9);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:0 22px 50px -24px rgba(20,40,70,.55);min-width:180px}
@@ -102,6 +104,11 @@ export function mountRackPage(main) {
   main.prepend(sec); sec.id = 'ap-rack';
   sec.querySelectorAll('[data-from]').forEach(el => fromPrice(el.dataset.from).then(v => { if (v) el.textContent = (LANG === 'fa' ? 'از ' : LANG === 'fr' ? 'Dès ' : LANG === 'es' ? 'Desde ' : 'From ') + money(v); })); try { dropHero(main, sec); } catch (e) { console.warn('apparel hero', e); }
   const stage = sec.querySelector('.ap-stage');
+  // phones / touch screens: the 3D rack needs hover to work, so they get a photo of the line-up instead (no WebGL download)
+  if (matchMedia('(hover: none), (max-width: 720px)').matches) {
+    stage.classList.add('ap-photo', 'ready'); stage.innerHTML = `<img src="/satin/img/cat-apparel.webp" width="960" height="720" alt="${T.eb}" decoding="async">`;
+    sec.querySelector('.ap-sw')?.remove(); return;
+  }
   const go = new IntersectionObserver(es => { if (!es[0].isIntersecting) return; go.disconnect(); rack(stage, sec).catch(e => { console.warn('rack', e); stage.classList.add('ready'); }); }, {rootMargin: '200px'});
   go.observe(stage);
 }

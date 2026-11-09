@@ -275,6 +275,17 @@ try{(()=>{let prev=false;try{const u=new URLSearchParams(location.search).get('t
   const b=document.createElement('a');b.href='?theme=off';b.textContent='Explore theme preview · turn off';b.style.cssText='position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:3000;background:#161616;color:#fff;font:600 12px/1 system-ui,sans-serif;padding:8px 14px;border-radius:999px;text-decoration:none;opacity:.88';document.body.appendChild(b);}
  import('/themes/explore.mjs?v=4').catch(e=>console.warn('explore theme',e));})();}catch(e){}
 
+/* site theme "Satin Ice" (white · grey · ice blue, glass header, 3D home hero): /themes/ice.css (imports explore.css and sets
+   --ice-theme:1) + /themes/ice.mjs. Private preview on any page: ?theme=ice · turn off: ?theme=off */
+try{(()=>{let prev=false;try{const u=new URLSearchParams(location.search).get('theme');if(u==='ice')sessionStorage.setItem('ice-preview','1');if(u==='off')sessionStorage.removeItem('ice-preview');prev=sessionStorage.getItem('ice-preview')==='1';}catch(e){}
+ const cs=getComputedStyle(document.documentElement),live=cs.getPropertyValue('--ice-theme').trim()==='1';
+ if(window.frameElement||(!live&&!prev))return;
+ if(!live){try{for(const sh of document.styleSheets)if(/\/batch\.css(\?|$)/.test(sh.href||''))for(let i=sh.cssRules.length-1;i>=0;i--){const r=sh.cssRules[i];if(r instanceof CSSImportRule&&/\/(themes\/|theme-vivid\.css)/.test(r.href))sh.deleteRule(i);}}catch(e){}
+  const l=document.createElement('link');l.rel='stylesheet';l.href='/themes/ice.css?v=1';document.head.appendChild(l);
+  if(cs.getPropertyValue('--xp-theme').trim()!=='1')import('/themes/explore.mjs?v=4').catch(e=>console.warn('explore theme',e));
+  const b=document.createElement('a');b.href='?theme=off';b.textContent='Ice theme preview · turn off';b.style.cssText='position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:3000;background:#14202c;color:#fff;font:600 12px/1 system-ui,sans-serif;padding:8px 14px;border-radius:999px;text-decoration:none;opacity:.88';document.body.appendChild(b);}
+ import('/themes/ice.mjs?v=2').catch(e=>console.warn('ice theme',e));})();}catch(e){}
+
 /* WhatsApp button always sits just above the chat button (same column, 12px gap), whatever lifts the chat button
    (cookie banner, sticky price bar, theme). Falls back to the CSS position when the chat button is not shown. */
 try{(()=>{let q=0;const place=()=>{q=0;const f=document.querySelector('.sx-fab'),l=document.querySelector('.scw:not(.open) .scw-launch');if(!f)return;

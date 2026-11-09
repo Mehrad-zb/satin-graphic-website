@@ -47,7 +47,7 @@ async function start(sec) {
   const {THREE, OrbitControls, RoomEnvironment} = await loadThree();
   const stage = sec.querySelector('.sx-stage'), wait = sec.querySelector('.sx-wait');
   const renderer = new THREE.WebGLRenderer({antialias: true, alpha: true, powerPreference: 'high-performance'});
-  renderer.setPixelRatio(Math.min(Math.max(devicePixelRatio, 1.5), 2.5)); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0; renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.setClearColor(0, 0);
+  renderer.setPixelRatio(Math.min(Math.max(devicePixelRatio, 1.25), 2)); // speed: was up to 2.5× renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0; renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.setClearColor(0, 0);
   stage.prepend(renderer.domElement);
   const scene = new THREE.Scene(); scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), .02).texture;
   const key = new THREE.DirectionalLight(0xffffff, 1.6); key.position.set(500, 900, 650);
