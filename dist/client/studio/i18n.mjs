@@ -120,6 +120,7 @@ Object.assign(DICT,{
 "Add artwork to any side to print it":{"fa":"برای چاپ هر طرف، روی آن طرح اضافه کنید","fr":"Ajoutez un visuel sur une face pour l’imprimer","es":"Añade diseño a cualquier lado para imprimirlo"},
 "Every side with artwork is printed and priced as a print location. Placement is confirmed in the production proof.":{"fa":"هر طرفی که طرح دارد چاپ می‌شود و به‌عنوان یک محل چاپ قیمت‌گذاری می‌شود. محل دقیق در نمونه تأیید تولید مشخص می‌شود.","fr":"Chaque face avec un visuel est imprimée et facturée comme un emplacement d’impression. L’emplacement est confirmé dans l’épreuve de production.","es":"Cada lado con diseño se imprime y se cobra como una ubicación de impresión. La ubicación se confirma en la prueba de producción."},
 "12 × 16 in print area":{"fa":"محدوده چاپ ۱۲ × ۱۶ اینچ","fr":"Zone d’impression 12 × 16 po","es":"Área de impresión de 12 × 16 pulg."},
+"14 × 18 in print area":{"fa":"محدوده چاپ ۱۴ × ۱۸ اینچ","fr":"Zone d’impression 14 × 18 po","es":"Área de impresión de 14 × 18 pulg."},
 "10 × 12 in print area":{"fa":"محدوده چاپ ۱۰ × ۱۲ اینچ","fr":"Zone d’impression 10 × 12 po","es":"Área de impresión de 10 × 12 pulg."},
 "4 × 2 in print area":{"fa":"محدوده چاپ ۴ × ۲ اینچ","fr":"Zone d’impression 4 × 2 po","es":"Área de impresión de 4 × 2 pulg."},
 "Decoration placement":{"fa":"محل چاپ","fr":"Emplacement de la décoration","es":"Ubicación de la decoración"},

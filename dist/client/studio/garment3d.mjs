@@ -154,7 +154,7 @@ export function inkScale(ink) { const f = ink?.front || ink?.back; return f ? f[
 export function inkCfg(cfg, ink, k, off) {
   const out = {...cfg};
   for (const side of ['front', 'back']) { const a = ink?.[side]; if (!a) { if (side === 'back') delete out.back; continue; }
-    const [inch, c, sz] = a; out[side] = {...(cfg[side] || {}), top: (c[1] + sz[1] / 2) * k + off, x: side === 'back' ? -c[0] * k : c[0] * k, size: inch}; }
+    const [inch, c, sz] = a; out[side] = {...(cfg[side] || {}), trim: false, top: (c[1] + sz[1] / 2) * k + off, x: side === 'back' ? -c[0] * k : c[0] * k, size: inch}; }
   if (!ink?.back) out.single = true;
   return out;
 }
@@ -214,9 +214,9 @@ export function mountGarment3D(host, opts = {}) {
   }
   const scene = new THREE.Scene(), pm = new THREE.PMREMGenerator(renderer);
   scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
-  const key = new THREE.DirectionalLight(0xffffff, 1.5); key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.radius = 5; key.shadow.bias = -0.0005;
-  const rim = new THREE.DirectionalLight(0xffffff, 0.9), back = new THREE.DirectionalLight(0xffffff, 0.9);
-  scene.add(key, rim, back, new THREE.HemisphereLight(0xffffff, 0x9aa0aa, 0.75));
+  const key = new THREE.DirectionalLight(0xffffff, 1.25); key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.radius = 5; key.shadow.bias = -0.0005;
+  const rim = new THREE.DirectionalLight(0xffffff, 0.65), back = new THREE.DirectionalLight(0xffffff, 0.65); // softer (Nov 2026: was too bright)
+  scene.add(key, rim, back, new THREE.HemisphereLight(0xffffff, 0x9aa0aa, 0.6));
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.ShadowMaterial({opacity: 0.15}));
   floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
   const camera = new THREE.PerspectiveCamera(28, 1, 0.5, 1000);
@@ -283,7 +283,7 @@ vec4 decal(sampler2D t, int i) {
     state = {...state, ...next, art: {...state.art, ...(next.art || {})}, areas: {...state.areas, ...(next.areas || {})}};
     const col = new THREE.Color(state.colour || '#ffffff');
     for (const m of mats || [mat]) { m.color.copy(col); m.sheenColor.copy(col.clone().lerp(new THREE.Color(0xffffff), 0.4)); }
-    const lum = col.r * 0.3 + col.g * 0.59 + col.b * 0.11; renderer.toneMappingExposure = lum > 0.85 ? 0.82 : lum > 0.6 ? 0.92 : 1.05; // white cloth keeps its folds
+    const lum = col.r * 0.3 + col.g * 0.59 + col.b * 0.11; renderer.toneMappingExposure = lum > 0.85 ? 0.7 : lum > 0.6 ? 0.82 : 0.98; // white cloth keeps its folds
     applyDecals();
   }
   function frame(view = 'front') {
