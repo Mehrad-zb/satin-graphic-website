@@ -172,17 +172,17 @@ const LP_RE = /^\/satin(?:\/(?:fa|fr|es))?\/(?:print-shop|vehicle-wraps(?:\/colo
 function landing() { if (LP_RE.test(location.pathname)) import('/themes/landing.mjs?v=4').then(m => m.mountLanding()).catch(e => console.warn('landing', e)); }
 /* ---------- free online tools: one place that points to the tools customers could only find by searching ---------- */
 const TL = {
-  en: ['Free online tools', 'Try it yourself — no sign-up', [['Design Studio', 'Business cards, flyers, signs and shirts — design and order online'], ['3D Studio', 'Your logo and colours on a 3D van, pickup or car'], ['Wrap Visualizer', '200+ 3M, Avery and KPMF colours on your type of vehicle'], ['Wrap Price Estimator', 'A ballpark wrap price for your vehicle in under a minute'], ['Wall Preview', 'Your image on your wall — enter your size, see the price']], 'Tools'],
-  fa: ['ابزارهای آنلاین رایگان', 'خودتان امتحان کنید — بدون ثبت‌نام', [['استودیوی طراحی', 'کارت ویزیت، تراکت، تابلو و تی‌شرت — طراحی و سفارش آنلاین'], ['استودیوی سه‌بعدی', 'لوگو و رنگ شما روی ون، وانت یا سواری سه‌بعدی'], ['نمایشگر رنگ روکش', 'بیش از ۲۰۰ رنگ 3M، Avery و KPMF روی خودروی شما'], ['تخمین قیمت روکش', 'قیمت تقریبی روکش خودرو در کمتر از یک دقیقه'], ['پیش‌نمایش دیوار', 'تصویر شما روی دیوار — اندازه را بدهید و قیمت را ببینید']], 'ابزارها'],
-  fr: ['Outils en ligne gratuits', 'Essayez vous-même — sans inscription', [['Design Studio', 'Cartes, flyers, enseignes et t-shirts — créez et commandez en ligne'], ['Studio 3D', 'Votre logo et vos couleurs sur un véhicule 3D'], ['Visualiseur de covering', '200+ couleurs 3M, Avery et KPMF sur votre type de véhicule'], ['Estimateur de prix', 'Un prix indicatif de covering en moins d’une minute'], ['Aperçu mural', 'Votre image sur votre mur — vos dimensions, votre prix']], 'Outils'],
-  es: ['Herramientas gratis en línea', 'Pruébalo tú mismo — sin registro', [['Design Studio', 'Tarjetas, volantes, letreros y camisetas — diseña y pide en línea'], ['Estudio 3D', 'Tu logo y colores en un vehículo 3D'], ['Visualizador de vinil', 'Más de 200 colores 3M, Avery y KPMF en tu tipo de vehículo'], ['Estimador de precio', 'Un precio aproximado de vinil en menos de un minuto'], ['Vista de pared', 'Tu imagen en tu pared — tus medidas, tu precio']], 'Herramientas']
+  en: ['Free online tools', 'Try it yourself — no sign-up', [['Design Studio', 'Business cards, flyers, signs and shirts — design and order online'], ['3D Studio', 'Your logo and colours on a 3D van, pickup or car'], ['Wrap Visualizer', '200+ 3M, Avery and KPMF colours on your type of vehicle'], ['Wrap Price Estimator', 'A ballpark wrap price for your vehicle in under a minute'], ['Wall Preview', 'Your image on your wall — enter your size, see the price'], ['Print Templates', 'Feather flag templates with bleed and safe zones — free download']], 'Tools'],
+  fa: ['ابزارهای آنلاین رایگان', 'خودتان امتحان کنید — بدون ثبت‌نام', [['استودیوی طراحی', 'کارت ویزیت، تراکت، تابلو و تی‌شرت — طراحی و سفارش آنلاین'], ['استودیوی سه‌بعدی', 'لوگو و رنگ شما روی ون، وانت یا سواری سه‌بعدی'], ['نمایشگر رنگ روکش', 'بیش از ۲۰۰ رنگ 3M، Avery و KPMF روی خودروی شما'], ['تخمین قیمت روکش', 'قیمت تقریبی روکش خودرو در کمتر از یک دقیقه'], ['پیش‌نمایش دیوار', 'تصویر شما روی دیوار — اندازه را بدهید و قیمت را ببینید'], ['تمپلیت‌های چاپ', 'تمپلیت پرچم با بلید و محدوده امن — دانلود رایگان']], 'ابزارها'],
+  fr: ['Outils en ligne gratuits', 'Essayez vous-même — sans inscription', [['Design Studio', 'Cartes, flyers, enseignes et t-shirts — créez et commandez en ligne'], ['Studio 3D', 'Votre logo et vos couleurs sur un véhicule 3D'], ['Visualiseur de covering', '200+ couleurs 3M, Avery et KPMF sur votre type de véhicule'], ['Estimateur de prix', 'Un prix indicatif de covering en moins d’une minute'], ['Aperçu mural', 'Votre image sur votre mur — vos dimensions, votre prix'], ['Gabarits', 'Gabarits de drapeaux avec fond perdu — téléchargement gratuit']], 'Outils'],
+  es: ['Herramientas gratis en línea', 'Pruébalo tú mismo — sin registro', [['Design Studio', 'Tarjetas, volantes, letreros y camisetas — diseña y pide en línea'], ['Estudio 3D', 'Tu logo y colores en un vehículo 3D'], ['Visualizador de vinil', 'Más de 200 colores 3M, Avery y KPMF en tu tipo de vehículo'], ['Estimador de precio', 'Un precio aproximado de vinil en menos de un minuto'], ['Vista de pared', 'Tu imagen en tu pared — tus medidas, tu precio'], ['Plantillas', 'Plantillas de banderas con sangrado — descarga gratis']], 'Herramientas']
 }[LANG];
-const TOOLS = [['/design-studio/', '<path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/>'], ['/design-studio/3d/', '<path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/>'], ['/vehicle-wraps/visualizer/', '<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18c1.5 0 2-1 2-2s-1-1.5-1-2.5 1-1.5 2-1.5h2a4 4 0 0 0 4-4"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/>'], ['/vehicle-wraps/estimator/', '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 11h2M12 11h2M16 11h0M8 15h2M12 15h2M8 18h2M12 18h4"/>'], ['/wallpaper/custom/', '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m3 16 5-5 4 4 3-3 6 6"/><circle cx="15.5" cy="8.5" r="1.5"/>']];
+const TOOLS = [['/design-studio/', '<path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/>'], ['/design-studio/3d/', '<path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/>'], ['/vehicle-wraps/visualizer/', '<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18c1.5 0 2-1 2-2s-1-1.5-1-2.5 1-1.5 2-1.5h2a4 4 0 0 0 4-4"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/>'], ['/vehicle-wraps/estimator/', '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 11h2M12 11h2M16 11h0M8 15h2M12 15h2M8 18h2M12 18h4"/>'], ['/wallpaper/custom/', '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m3 16 5-5 4 4 3-3 6 6"/><circle cx="15.5" cy="8.5" r="1.5"/>'], ['/print-shop/large-format/flags/#templates', '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9l-6-6Z"/><path d="M14 3v6h6M12 12v6M9 15l3 3 3-3"/>']];
 const tIcon = d => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const TOOLS_CSS = `.ice-tools{padding:clamp(34px,5vw,64px) 0}
 .ice-tools-h{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px 24px;margin-bottom:20px}
 .ice-tools-h h2{margin:0;font-size:clamp(26px,3.4vw,40px);letter-spacing:-.02em}.ice-tools-h p{margin:0;color:var(--mut,#667385)}
-.ice-tools-g{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px}
+.ice-tools-g{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:14px}
 .ice-tools-g a{position:relative;display:flex;flex-direction:column;gap:6px;padding:20px 18px 44px;border-radius:18px;background:var(--card,#fff);border:1px solid var(--line,#dfe5ec);color:var(--ink,#14202c);text-decoration:none;box-shadow:var(--shadow);transition:transform .25s,box-shadow .25s,border-color .25s}
 .ice-tools-g a:hover{transform:translateY(-3px);box-shadow:var(--shadow-lg);border-color:var(--accent,#d71f3a)}
 .ice-tools-ic{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:var(--accent-soft,#fdecee);color:var(--accent,#d71f3a);margin-bottom:6px}
@@ -239,10 +239,29 @@ const FT = {
   es: ['Guía de arte y plantillas', 'Descarga la plantilla de tu tamaño, coloca tu diseño y elimina la capa guía antes de enviarla.', ['Textos y logos 0.5″ dentro de la línea verde', 'Fondos hasta la línea azul (sangrado de 0.125″)', 'CMYK, imágenes de al menos 100 dpi a tamaño real', 'Textos convertidos a contornos; envía PDF, AI o EPS'], 'Descargar plantilla', 'Guía de arte completa', ['Pequeña', 'Mediana', 'Grande']]
 }[LANG];
 const FLAG_TPL = [['25″ × 79″', 'Small-25x79'], ['26″ × 116″', 'Medium-26x116'], ['31″ × 157″', 'Large-31x157']];
+const FTAB = {en: ['Guidelines', 'File Prep & Templates'], fa: ['راهنمای طراحی', 'آماده‌سازی فایل و تمپلیت'], fr: ['Guide graphique', 'Fichiers et gabarits'], es: ['Guía de arte', 'Archivos y plantillas']}[LANG];
+// flags page: the product tabs under the price box become Details · Guidelines · File Prep & Templates · Reviews
 function flagTemplates() {
-  if (!FL_RE.test(location.pathname) || document.querySelector('#main .ice-ftpl')) return;
-  const secs = [...document.querySelectorAll('#main section.sec')]; if (!secs.length) return;
-  const after = secs.find(x => /file|fichier|archivo|فایل/i.test(x.querySelector('h2')?.textContent || '')) || secs[1] || secs[0];
+  if (!FL_RE.test(location.pathname)) return;
+  const wrap = document.querySelector('#main .product-tabs'); if (!wrap || wrap.dataset.iceTabs) return;
+  const list = wrap.querySelector('[role=tablist]'), tabs = [...list.querySelectorAll('[role=tab]')], panels = [...wrap.querySelectorAll('[role=tabpanel]')];
+  if (tabs.length !== 3 || panels.length !== 3) return;
+  wrap.dataset.iceTabs = 1; ftplCSS();
+  const guide = document.createElement('div'); guide.setAttribute('role', 'tabpanel'); guide.hidden = true;
+  guide.innerHTML = `<h3>${FTAB[0]}</h3><ul>${FT[2].map(t => `<li>${t}</li>`).join('')}</ul><a class="btn ghost" href="${PRE}/artwork-guidelines/">${FT[4]} →</a>`;
+  const prep = panels[1]; prep.classList.add('ice-ftpl');
+  prep.insertAdjacentHTML('afterbegin', `<h3>${TP[0]}</h3><p class="lede">${FT[1]}</p><div class="ice-ftpl-g">${flagCards()}</div>`);
+  guide.classList.add('ice-ftpl'); panels[0].after(guide);
+  const gt = document.createElement('button'); gt.setAttribute('role', 'tab'); gt.textContent = FTAB[0]; tabs[0].after(gt);
+  tabs[1].textContent = FTAB[1];
+  // renumber so the page's own index-based tab switching keeps working
+  [...list.querySelectorAll('[role=tab]')].forEach((t, i) => { t.id = 'product-tab-' + i; t.dataset.infoTab = i; t.setAttribute('aria-controls', 'product-panel-' + i); t.setAttribute('aria-selected', String(i === 0)); t.tabIndex = i ? -1 : 0; });
+  [...wrap.querySelectorAll('[role=tabpanel]')].forEach((pn, i) => { pn.id = 'product-panel-' + i; pn.setAttribute('aria-labelledby', 'product-tab-' + i); pn.hidden = i !== 0; });
+  wrap.addEventListener('keydown', e => { const t = e.target.closest('[role=tab]'); if (!t || !['ArrowLeft', 'ArrowRight'].includes(e.key)) return; e.stopImmediatePropagation(); e.preventDefault();
+    const all = [...list.querySelectorAll('[role=tab]')], i = (all.indexOf(t) + (e.key === 'ArrowRight' ? 1 : all.length - 1)) % all.length; all[i].click(); all[i].focus(); }, true);
+  if (location.hash === '#templates') { list.querySelectorAll('[role=tab]')[2].click(); wrap.scrollIntoView({block: 'start'}); }
+}
+function ftplCSS() {
   if (!document.getElementById('ice-ftpl-css')) { const st = document.createElement('style'); st.id = 'ice-ftpl-css'; st.textContent = `.ice-ftpl .wrap>p.lede{max-width:680px;color:var(--mut,#667385)}
 .ice-ftpl-g{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:22px 0 18px}
 .ice-ftpl-g a{display:flex;gap:16px;align-items:center;padding:16px;border-radius:18px;background:var(--card,#fff);border:1px solid var(--line,#dfe5ec);color:var(--ink,#14202c);text-decoration:none;box-shadow:var(--shadow);transition:transform .25s,border-color .25s}
@@ -252,12 +271,40 @@ function flagTemplates() {
 .ice-ftpl ul{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 24px;padding:0;margin:0 0 16px;list-style:none}
 .ice-ftpl li{position:relative;padding-inline-start:22px;font-size:14.5px}.ice-ftpl li:before{content:"";position:absolute;inset-inline-start:0;top:.45em;width:10px;height:10px;border-radius:50%;background:var(--accent,#d71f3a)}
 @media(max-width:760px){.ice-ftpl-g,.ice-ftpl ul{grid-template-columns:1fr}}`; document.head.append(st); }
-  const flag = '<svg viewBox="0 0 34 88" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 86V4" stroke-linecap="round"/><path d="M5 4c14 0 24 10 24 28v40H5" fill="var(--accent-soft,#fdecee)" stroke="var(--accent,#d71f3a)"/></svg>';
-  after.insertAdjacentHTML('afterend', `<section class="sec ice-ftpl" id="artwork-templates" data-cms-skip><div class="wrap"><h2>${FT[0]}</h2><p class="lede">${FT[1]}</p>
-<div class="ice-ftpl-g">${FLAG_TPL.map(([sz, f], i) => `<a href="/satin/templates/feather-flags/Satin-Graphic-Feather-Flag-${f}-template.pdf" download><span>${flag}</span><span><b>${FT[5][i]} · ${sz}</b><small>PDF · Illustrator</small><em>${FT[3]} ↓</em></span></a>`).join('')}</div>
-<ul>${FT[2].map(t => `<li>${t}</li>`).join('')}</ul><a class="btn ghost" href="${PRE}/artwork-guidelines/">${FT[4]} →</a></div></section>`);
 }
-function run() { try { if (HOME_RE.test(location.pathname)) holdVideo(); heroUp(); placePicker(); promo(); apparel(); landing(); studio3d(); tools(); flagTemplates(); motion(); parallax(); } catch (e) { console.warn('ice theme', e); } }
+const FLAG_SVG = '<svg viewBox="0 0 34 88" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 86V4" stroke-linecap="round"/><path d="M5 4c14 0 24 10 24 28v40H5" fill="var(--accent-soft,#fdecee)" stroke="var(--accent,#d71f3a)"/></svg>';
+const flagCards = () => FLAG_TPL.map(([sz, f], i) => `<a href="/satin/templates/feather-flags/Satin-Graphic-Feather-Flag-${f}-template.pdf" download><span>${FLAG_SVG}</span><span><b>${FT[5][i]} · ${sz}</b><small>PDF · Illustrator</small><em>${FT[3]} ↓</em></span></a>`).join('');
+/* ---------- /satin/templates/: one page with every downloadable print template (flags now; more product templates go in TPL_GROUPS) ---------- */
+const TP_RE = /^\/satin(?:\/(?:fa|fr|es))?\/templates\/?$/;
+const TP = {
+  en: ['Print templates', 'Free print templates with bleed and safe zones marked. Download the one for your product, place your design, remove the guide layer and send us the file.', 'Feather flags', 'Single-sided or double-sided feather flags, pole and base available.', 'How to use a template', [['Download', 'Pick your product and size and download the PDF.'], ['Design', 'Open it in Illustrator (or any app that opens PDF) and place your artwork.'], ['Clean up', 'Hide or delete the guide layer and convert text to outlines.'], ['Send', 'Upload your file with your order or email it to info@satingraphic.ca.']], 'No designer?', 'Design it online in our Design Studio, or ask us to design it for you.', 'Open Design Studio', 'Ask for a design', 'Order feather flags'],
+  fa: ['تمپلیت‌های چاپ', 'تمپلیت‌های رایگان چاپ با بلید و محدوده امن مشخص. تمپلیت محصول خود را دانلود کنید، طرح را بگذارید، لایه راهنما را حذف کنید و فایل را برای ما بفرستید.', 'پرچم ساحلی (Feather flag)', 'یک‌رو یا دورو، همراه با پایه و میله.', 'روش استفاده از تمپلیت', [['دانلود', 'محصول و اندازه را انتخاب و PDF را دانلود کنید.'], ['طراحی', 'فایل را در Illustrator (یا هر برنامه‌ای که PDF باز می‌کند) باز کنید و طرح را بگذارید.'], ['آماده‌سازی', 'لایه راهنما را مخفی یا حذف و متن‌ها را Outline کنید.'], ['ارسال', 'فایل را همراه سفارش آپلود کنید یا به info@satingraphic.ca ایمیل کنید.']], 'طراح ندارید؟', 'در استودیوی طراحی آنلاین طراحی کنید یا طراحی را به ما بسپارید.', 'ورود به استودیوی طراحی', 'درخواست طراحی', 'سفارش پرچم'],
+  fr: ['Gabarits d’impression', 'Gabarits gratuits avec fond perdu et zone de sécurité. Téléchargez celui de votre produit, placez votre design, supprimez le calque guide et envoyez-nous le fichier.', 'Drapeaux plumes', 'Recto ou recto-verso, mât et base disponibles.', 'Utiliser un gabarit', [['Télécharger', 'Choisissez le produit et le format, téléchargez le PDF.'], ['Créer', 'Ouvrez-le dans Illustrator (ou toute app PDF) et placez votre visuel.'], ['Nettoyer', 'Masquez ou supprimez le calque guide, vectorisez les textes.'], ['Envoyer', 'Joignez le fichier à votre commande ou écrivez à info@satingraphic.ca.']], 'Pas de graphiste ?', 'Créez en ligne dans notre Design Studio ou confiez-nous le design.', 'Ouvrir le Design Studio', 'Demander un design', 'Commander des drapeaux'],
+  es: ['Plantillas de impresión', 'Plantillas gratis con sangrado y zona segura marcados. Descarga la de tu producto, coloca tu diseño, elimina la capa guía y envíanos el archivo.', 'Banderas pluma', 'De una o dos caras, con mástil y base.', 'Cómo usar una plantilla', [['Descarga', 'Elige producto y tamaño y descarga el PDF.'], ['Diseña', 'Ábrelo en Illustrator (o cualquier app de PDF) y coloca tu arte.'], ['Limpia', 'Oculta o borra la capa guía y convierte los textos a contornos.'], ['Envía', 'Sube el archivo con tu pedido o escríbenos a info@satingraphic.ca.']], '¿Sin diseñador?', 'Diseña en línea en nuestro Design Studio o pídenos el diseño.', 'Abrir Design Studio', 'Pedir un diseño', 'Pedir banderas']
+}[LANG];
+function templatesHTML() {
+  return `<section class="phero solo ice-tpl-hero" data-cms-skip><div class="wrap in"><div class="txt"><nav aria-label="Breadcrumb" class="crumbs"><a href="${PRE}/">Home</a><span aria-hidden="true">/</span><span>${TP[0]}</span></nav><h1>${TP[0]}</h1><p class="lede">${TP[1]}</p></div></div></section>
+<section class="sec ice-ftpl ice-tpl" id="feather-flags" data-cms-skip><div class="wrap"><h2>${TP[2]}</h2><p class="lede">${TP[3]}</p><div class="ice-ftpl-g">${flagCards()}</div>
+<a class="btn ghost" href="${PRE}/print-shop/large-format/flags/">${TP[10]} →</a></div></section>
+<section class="sec alt ice-ftpl" data-cms-skip><div class="wrap"><h2>${TP[4]}</h2><ol class="ice-tpl-steps">${TP[5].map(([b, t], i) => `<li><i>${i + 1}</i><b>${b}</b><p>${t}</p></li>`).join('')}</ol>
+<ul>${FT[2].map(t => `<li>${t}</li>`).join('')}</ul><a class="btn ghost" href="${PRE}/artwork-guidelines/">${FT[4]} →</a></div></section>
+<section class="sec ice-ftpl" data-cms-skip><div class="wrap ice-tpl-cta"><div><h2>${TP[6]}</h2><p class="lede">${TP[7]}</p></div><div><a class="btn" href="${PRE}/design-studio/">${TP[8]} →</a> <a class="btn ghost" href="${PRE}/contact/">${TP[9]}</a></div></div></section>`;
+}
+function templatesPage() {
+  if (!TP_RE.test(location.pathname)) return;
+  const main = document.getElementById('main'); if (!main || main.querySelector('.ice-tpl')) return;
+  ftplCSS();
+  if (!document.getElementById('ice-tpl-css')) { const st = document.createElement('style'); st.id = 'ice-tpl-css'; st.textContent = `.ice-tpl-steps{list-style:none;padding:0;margin:20px 0 26px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.ice-tpl-steps li{padding:18px;border-radius:16px;background:var(--card,#fff);border:1px solid var(--line,#dfe5ec)}.ice-tpl-steps li:before{display:none}
+.ice-tpl-steps i{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--accent,#d71f3a);color:#fff;font-style:normal;font-weight:700;margin-bottom:10px}
+.ice-tpl-steps b{display:block;margin-bottom:4px}.ice-tpl-steps p{margin:0;font-size:14px;color:var(--mut,#667385)}
+.ice-tpl-cta{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px}.ice-tpl-cta h2{margin:0}
+@media(max-width:760px){.ice-tpl-steps{grid-template-columns:1fr 1fr}}`; document.head.append(st); }
+  const box = main.querySelector('.page-enter') || main; box.innerHTML = templatesHTML();
+  document.title = TP[0] + ' | Satin Graphic';
+}
+addEventListener('hashchange', () => { if (FL_RE.test(location.pathname) && location.hash === '#templates') { const w = document.querySelector('#main .product-tabs[data-ice-tabs]'); w?.querySelectorAll('[role=tab]')[2]?.click(); w?.scrollIntoView({block: 'start'}); } });
+function run() { try { if (HOME_RE.test(location.pathname)) holdVideo(); heroUp(); placePicker(); promo(); apparel(); landing(); studio3d(); tools(); flagTemplates(); templatesPage(); motion(); parallax(); } catch (e) { console.warn('ice theme', e); } }
 document.documentElement.classList.add('ice');
 const onScroll = () => document.documentElement.classList.toggle('ice-scrolled', scrollY > 8);
 addEventListener('scroll', onScroll, {passive: true}); onScroll();
