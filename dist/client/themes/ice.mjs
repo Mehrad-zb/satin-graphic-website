@@ -304,7 +304,68 @@ function templatesPage() {
   document.title = TP[0] + ' | Satin Graphic';
 }
 addEventListener('hashchange', () => { if (FL_RE.test(location.pathname) && location.hash === '#templates') { const w = document.querySelector('#main .product-tabs[data-ice-tabs]'); w?.querySelectorAll('[role=tab]')[2]?.click(); w?.scrollIntoView({block: 'start'}); } });
-function run() { try { if (HOME_RE.test(location.pathname)) holdVideo(); heroUp(); placePicker(); promo(); apparel(); landing(); studio3d(); tools(); flagTemplates(); templatesPage(); motion(); parallax(); } catch (e) { console.warn('ice theme', e); } }
+/* ---------- flags page: what you get — print & fabric, sizes, hardware kits, base add-ons, specifications (own drawings) ---------- */
+const FI = {
+  en: {eb: 'Feather flags', h: 'Everything that comes with your flag', lede: 'Printed in full colour on flame-retardant polyester, with the pole, base and bag you need to set it up in minutes — indoors or outdoors.',
+    print: [['Dye-sublimation print', 'The ink goes into the fabric instead of sitting on top, so colours stay bright, sharp and slow to fade in the sun.'], ['100% polyester, flame-retardant', 'Light 110 g/m² flag fabric that moves in the wind and is safe for outdoor events.'], ['Single or double-sided', 'Double-sided flags read correctly from both sides — the same design twice, or a different design on each side.']],
+    sizesH: 'Three sizes', sizes: [['Small', '≈ 9 ft tall with pole', '25″ × 79″ print'], ['Medium', '≈ 12 ft tall with pole', '26″ × 116″ print'], ['Large', '≈ 15 ft tall with pole', '31″ × 157″ print']],
+    kitsH: 'Hardware kits', kitsP: 'Every kit includes the pole and a soft carrying bag. Already have hardware? Order the printed flag only.',
+    kits: [['Kit A · Ground spike', 'Pole, ground spike and bag — push it into grass or soil for outdoor use.'], ['Kit B · Cross base', 'Pole, cross base and bag — stands on any flat floor, easy to move around.'], ['Kit C · Spike + cross base', 'Pole, ground spike, cross base and bag — one kit for indoors and outdoors.'], ['Flag only', 'Replacement print for the hardware you already have.']],
+    basesH: 'Extra bases for more stability', bases: [['Heavy-duty cross base', 'A stronger, heavier cross base for busy or windy spots.'], ['Heavy-duty metal plate', 'A flat metal plate base — low profile and very stable on pavement.'], ['Water bag', 'Fill it with water and slide it over the base for extra weight. Empty to carry.'], ['Under-wheel base', 'Drive a wheel onto the plate — perfect at car lots and dealerships.']],
+    specH: 'Specifications', spec: [['Material', '110 g/m² flame-retardant 100% polyester'], ['Printing', 'Full-colour dye-sublimation'], ['Sides', 'Single or double-sided'], ['Sizes', 'Small (≈ 9 ft) · Medium (≈ 12 ft) · Large (≈ 15 ft), height with pole'], ['Hardware', 'Kit A · Kit B · Kit C · Flag only'], ['Bases', 'Heavy-duty cross base · Metal plate · Water bag · Under-wheel base'], ['Use', 'Indoor and outdoor']],
+    useH: 'Great for', use: ['Storefronts & openings', 'Car dealerships', 'Real estate', 'Trade shows', 'Events & tents', 'Sales & promotions']},
+  fa: {eb: 'پرچم ساحلی', h: 'هر آنچه همراه پرچم شما می‌آید', lede: 'چاپ تمام‌رنگی روی پارچه پلی‌استر ضدآتش، همراه با میله، پایه و کیف حمل — در چند دقیقه نصب می‌شود، داخل یا بیرون.',
+    print: [['چاپ سابلیمیشن', 'جوهر وارد پارچه می‌شود نه روی آن، بنابراین رنگ‌ها زنده و واضح می‌مانند و زیر آفتاب دیر کم‌رنگ می‌شوند.'], ['پلی‌استر ۱۰۰٪ ضدآتش', 'پارچه سبک ۱۱۰ گرمی که در باد حرکت می‌کند و برای مراسم بیرونی ایمن است.'], ['یک‌رو یا دورو', 'پرچم دورو از هر دو طرف درست خوانده می‌شود — یک طرح دو بار، یا دو طرح متفاوت.']],
+    sizesH: 'سه اندازه', sizes: [['کوچک', 'حدود ۹ فوت با میله', 'چاپ ۲۵ × ۷۹ اینچ'], ['متوسط', 'حدود ۱۲ فوت با میله', 'چاپ ۲۶ × ۱۱۶ اینچ'], ['بزرگ', 'حدود ۱۵ فوت با میله', 'چاپ ۳۱ × ۱۵۷ اینچ']],
+    kitsH: 'کیت‌های نصب', kitsP: 'همه کیت‌ها میله و کیف حمل دارند. اگر پایه دارید، فقط پرچم چاپی را سفارش دهید.',
+    kits: [['کیت A · میخ زمینی', 'میله، میخ زمینی و کیف — برای نصب در چمن یا خاک.'], ['کیت B · پایه ضربدری', 'میله، پایه ضربدری و کیف — روی هر سطح صاف، قابل جابجایی.'], ['کیت C · میخ + پایه ضربدری', 'میله، میخ زمینی، پایه ضربدری و کیف — برای داخل و بیرون.'], ['فقط پرچم', 'چاپ جایگزین برای پایه‌ای که دارید.']],
+    basesH: 'پایه‌های اضافه برای پایداری بیشتر', bases: [['پایه ضربدری سنگین', 'پایه ضربدری محکم‌تر و سنگین‌تر برای جاهای شلوغ یا بادخیز.'], ['پایه صفحه فلزی سنگین', 'صفحه فلزی کوتاه و بسیار پایدار روی آسفالت.'], ['کیسه آب', 'با آب پر کنید و روی پایه بگذارید تا سنگین‌تر شود؛ برای حمل خالی کنید.'], ['پایه زیر چرخ', 'چرخ ماشین روی صفحه قرار می‌گیرد — مناسب نمایشگاه خودرو.']],
+    specH: 'مشخصات', spec: [['جنس', 'پلی‌استر ۱۰۰٪ ضدآتش ۱۱۰ گرمی'], ['چاپ', 'سابلیمیشن تمام‌رنگی'], ['رو', 'یک‌رو یا دورو'], ['اندازه', 'کوچک (حدود ۹ فوت) · متوسط (حدود ۱۲ فوت) · بزرگ (حدود ۱۵ فوت)، ارتفاع با میله'], ['کیت', 'کیت A · کیت B · کیت C · فقط پرچم'], ['پایه', 'ضربدری سنگین · صفحه فلزی · کیسه آب · زیر چرخ'], ['کاربرد', 'داخل و بیرون']],
+    useH: 'مناسب برای', use: ['ویترین و افتتاحیه', 'نمایشگاه خودرو', 'املاک', 'نمایشگاه تجاری', 'مراسم و چادر', 'حراج و تبلیغات']}
+};
+const FIL = FI[LANG] || FI.en;
+const fsvg = (inner, vb = '0 0 120 140') => `<svg viewBox="${vb}" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
+const FLAGP = (x = 46, top = 10, h = 96) => `<path d="M${x} ${top + h}V${top}" stroke-width="3"/><path d="M${x} ${top}c26 0 40 16 40 44v${h - 54}H${x}" fill="var(--accent-soft,#fdecee)" stroke="var(--accent,#d71f3a)"/>`;
+const ART = {
+  spike: fsvg(`${FLAGP()}<path d="M46 106v18l-4 6M46 124l4 6"/><path d="M14 124h92" stroke-dasharray="3 5"/>`),
+  cross: fsvg(`${FLAGP()}<path d="M46 106v14M20 126l26-6 26 6M30 132l16-12 16 12"/>`),
+  both: fsvg(`${FLAGP(40)}<path d="M40 106v14M18 126l22-6 22 6"/><path d="M92 92v26l-3 5M92 118l3 5" stroke="var(--accent,#d71f3a)"/>`),
+  flag: fsvg(`<path d="M40 14c32 0 48 18 48 50v62H40Z" fill="var(--accent-soft,#fdecee)" stroke="var(--accent,#d71f3a)"/><path d="M40 14v112" stroke-dasharray="4 5"/>`),
+  heavy: fsvg(`<path d="M60 20v86" stroke-width="3"/><path d="M60 106v10M22 124l38-8 38 8M34 132l26-16 26 16" stroke-width="4"/><circle cx="60" cy="116" r="5" fill="currentColor"/>`),
+  plate: fsvg(`<path d="M60 20v88" stroke-width="3"/><path d="M60 108v8"/><path d="M18 124l14-8h56l14 8Z" fill="#e7eaee"/><path d="M18 124v6h84v-6"/>`),
+  water: fsvg(`<path d="M60 20v84" stroke-width="3"/><path d="M60 104v14M24 126l36-8 36 8"/><ellipse cx="60" cy="112" rx="30" ry="9" fill="#d8ecfb" stroke="#2b8bd6"/><path d="M60 92c-5 7-7 10-7 13a7 7 0 0 0 14 0c0-3-2-6-7-13Z" stroke="#2b8bd6"/>`),
+  wheel: fsvg(`<path d="M34 20v92" stroke-width="3"/><path d="M34 112v6"/><path d="M10 124h104v6H10Z" fill="#e7eaee"/><circle cx="80" cy="100" r="22" fill="#2b2f35" stroke="#2b2f35"/><circle cx="80" cy="100" r="9" fill="#cfd3d8" stroke="#cfd3d8"/>`)
+};
+function flagInfo() {
+  if (!FL_RE.test(location.pathname) || document.querySelector('#main .ice-finfo')) return;
+  const anchor = document.querySelector('#main .product-tabs'); if (!anchor) return;
+  if (!document.getElementById('ice-finfo-css')) { const st = document.createElement('style'); st.id = 'ice-finfo-css'; st.textContent = `.ice-finfo{padding:clamp(36px,5vw,70px) 0}
+.ice-finfo h2{font-size:clamp(26px,3.4vw,40px);letter-spacing:-.02em;margin:6px 0 10px}.ice-finfo h3{font-size:20px;margin:34px 0 14px}.ice-finfo .lede{max-width:720px;color:var(--mut,#667385)}
+.fi-g{display:grid;gap:14px}.fi-3{grid-template-columns:repeat(3,minmax(0,1fr))}.fi-4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.fi-c{padding:18px;border-radius:18px;background:var(--card,#fff);border:1px solid var(--line,#dfe5ec);box-shadow:var(--shadow)}
+.fi-c b{display:block;font-size:16px;margin-bottom:4px}.fi-c p{margin:0;font-size:14px;line-height:1.5;color:var(--mut,#667385)}
+.fi-art{display:grid;place-items:center;height:150px;margin:-4px -4px 12px;border-radius:12px;background:linear-gradient(180deg,#f6f7f9,#eef1f4);color:#2b2f35}.fi-art svg{height:128px;width:auto}
+.fi-sizes{display:flex;align-items:flex-end;gap:clamp(18px,5vw,64px);padding:20px 24px 0;border-radius:18px;background:linear-gradient(180deg,#f6f7f9,#eef1f4);overflow:hidden}
+.fi-sizes figure{margin:0;text-align:center;display:flex;flex-direction:column;align-items:center}.fi-sizes svg{width:auto;color:#2b2f35}.fi-sizes figcaption{padding:10px 0 16px}.fi-sizes figcaption b{display:block}.fi-sizes small{color:var(--mut,#667385);display:block}
+.fi-person{opacity:.5}
+.fi-spec{width:100%;border-collapse:collapse;background:var(--card,#fff);border-radius:16px;overflow:hidden;border:1px solid var(--line,#dfe5ec)}
+.fi-spec th,.fi-spec td{text-align:start;padding:12px 16px;border-bottom:1px solid var(--line,#dfe5ec);font-size:14.5px;vertical-align:top}.fi-spec th{width:28%;font-weight:700;background:#f6f7f9}.fi-spec tr:last-child th,.fi-spec tr:last-child td{border-bottom:0}
+.fi-use{display:flex;flex-wrap:wrap;gap:8px;padding:0;margin:0;list-style:none}.fi-use li{padding:8px 14px;border-radius:999px;background:var(--card,#fff);border:1px solid var(--line,#dfe5ec);font-size:14px;font-weight:600}
+@media(max-width:900px){.fi-4{grid-template-columns:1fr 1fr}.fi-3{grid-template-columns:1fr}}
+@media(max-width:520px){.fi-4{grid-template-columns:1fr}.fi-sizes{gap:14px;padding:16px 10px 0}.fi-sizes figcaption{font-size:12.5px}}`; document.head.append(st); }
+  const H = [90, 120, 150], sizes = FIL.sizes.map(([n, t, pr], i) => `<figure>${fsvg(FLAGP(14, 6, H[i]) + `<path d="M14 ${6 + H[i]}v8M2 ${20 + H[i]}l12-6 12 6"/>`, `0 0 64 ${24 + H[i]}`).replace('<svg ', `<svg style="height:${(24 + H[i]) * 1.15}px" `)}<figcaption><b>${n}</b><small>${t}</small><small>${pr}</small></figcaption></figure>`).join('');
+  const person = `<figure class="fi-person">${fsvg('<circle cx="16" cy="10" r="7"/><path d="M16 18v34M4 30l12-8 12 8M8 84l8-32 8 32"/>', '0 0 32 88').replace('<svg ', '<svg style="height:' + 88 * 1.15 * .62 + 'px" ')}<figcaption><small>6 ft</small></figcaption></figure>`;
+  const card = (art, [b, p]) => `<div class="fi-c">${art ? `<div class="fi-art">${art}</div>` : ''}<b>${b}</b><p>${p}</p></div>`;
+  const html = `<section class="sec ice-finfo" id="flag-details" data-cms-skip><div class="wrap"><span class="eyebrow">${FIL.eb}</span><h2>${FIL.h}</h2><p class="lede">${FIL.lede}</p>
+<div class="fi-g fi-3" style="margin-top:22px">${FIL.print.map(x => card('', x)).join('')}</div>
+<h3>${FIL.sizesH}</h3><div class="fi-sizes">${sizes}${person}</div>
+<h3>${FIL.kitsH}</h3><p class="lede">${FIL.kitsP}</p><div class="fi-g fi-4">${FIL.kits.map((x, i) => card(ART[['spike', 'cross', 'both', 'flag'][i]], x)).join('')}</div>
+<h3>${FIL.basesH}</h3><div class="fi-g fi-4">${FIL.bases.map((x, i) => card(ART[['heavy', 'plate', 'water', 'wheel'][i]], x)).join('')}</div>
+<h3>${FIL.specH}</h3><table class="fi-spec"><tbody>${FIL.spec.map(([a, b]) => `<tr><th scope="row">${a}</th><td>${b}</td></tr>`).join('')}</tbody></table>
+<h3>${FIL.useH}</h3><ul class="fi-use">${FIL.use.map(u => `<li>${u}</li>`).join('')}</ul></div></section>`;
+  (anchor.parentElement?.closest('#main section') || anchor).insertAdjacentHTML('afterend', html); // after the whole options & pricing section
+}
+function run() { try { if (HOME_RE.test(location.pathname)) holdVideo(); heroUp(); placePicker(); promo(); apparel(); landing(); studio3d(); tools(); flagTemplates(); flagInfo(); templatesPage(); motion(); parallax(); } catch (e) { console.warn('ice theme', e); } }
 document.documentElement.classList.add('ice');
 const onScroll = () => document.documentElement.classList.toggle('ice-scrolled', scrollY > 8);
 addEventListener('scroll', onScroll, {passive: true}); onScroll();
