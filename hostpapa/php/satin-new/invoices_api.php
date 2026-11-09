@@ -20,7 +20,7 @@ function migrate_inv(PDO $pdo): void {
     $pdo->exec('CREATE TABLE IF NOT EXISTS inv_pay_intents (id TEXT PRIMARY KEY, invoice_id TEXT NOT NULL, provider TEXT NOT NULL, amount INTEGER NOT NULL, label TEXT NOT NULL DEFAULT \'\', created_at TEXT NOT NULL)');
     if (!in_array('funding', $cols('inv_pay_intents'), true)) { try { $pdo->exec("ALTER TABLE inv_pay_intents ADD COLUMN funding TEXT NOT NULL DEFAULT ''"); } catch (Throwable $e) { } }
 }
-function idb(): PDO { $p = adb(); migrate_inv($p); migrate_visits($p); return $p; }
+function idb(): PDO { $p = adb(); migrate_inv($p); migrate_visits($p); static $sync = false; if (!$sync) { $sync = true; try { require_once __DIR__ . '/customer_sync.php'; sg_customer_sync($p); } catch (Throwable $e) { error_log('customer sync: ' . $e->getMessage()); } } return $p; } // website sign-ups, requests and orders -> Customers
 
 const INV_METHODS = ['etransfer' => 'e-Transfer', 'cash' => 'Cash', 'cheque' => 'Cheque', 'card' => 'Credit / debit card', 'bank' => 'Bank transfer', 'other' => 'Other'];
 const INV_ONLINE = ['square' => 'Card (online · Square)', 'paypal' => 'PayPal (online)', 'afterpay' => 'Afterpay (online · Square)', 'paypal_paylater' => 'PayPal Pay Later (online)'];
