@@ -182,7 +182,7 @@ const tIcon = d => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" 
 const TOOLS_CSS = `.ice-tools{padding:clamp(34px,5vw,64px) 0}
 .ice-tools-h{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px 24px;margin-bottom:20px}
 .ice-tools-h h2{margin:0;font-size:clamp(26px,3.4vw,40px);letter-spacing:-.02em}.ice-tools-h p{margin:0;color:var(--mut,#667385)}
-.ice-tools-g{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:14px}
+.ice-tools-g{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px}
 .ice-tools-g a{position:relative;display:flex;flex-direction:column;gap:6px;padding:20px 18px 44px;border-radius:18px;background:var(--card,#fff);border:1px solid var(--line,#dfe5ec);color:var(--ink,#14202c);text-decoration:none;box-shadow:var(--shadow);transition:transform .25s,box-shadow .25s,border-color .25s}
 .ice-tools-g a:hover{transform:translateY(-3px);box-shadow:var(--shadow-lg);border-color:var(--accent,#d71f3a)}
 .ice-tools-ic{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:var(--accent-soft,#fdecee);color:var(--accent,#d71f3a);margin-bottom:6px}
@@ -201,7 +201,7 @@ function tools() {
   if (!document.getElementById('ice-tools-css')) { const st = document.createElement('style'); st.id = 'ice-tools-css'; st.textContent = TOOLS_CSS; document.head.append(st); }
   if (HOME_RE.test(location.pathname) && !document.querySelector('#main .ice-tools')) {
     const anchor = document.querySelector('#main .ice-vpick')?.closest('section') || document.querySelector('#main .ice-hero');
-    if (anchor) anchor.insertAdjacentHTML('afterend', `<section class="ice-tools" data-cms-skip><div class="wrap"><div class="ice-tools-h"><h2>${TL[0]}</h2><p>${TL[1]}</p></div><div class="ice-tools-g">${TOOLS.map(([u, d], i) => `<a href="${PRE}${u}"><span class="ice-tools-ic">${tIcon(d)}</span><b>${TL[2][i][0]}</b><small>${TL[2][i][1]}</small><em aria-hidden="true">→</em></a>`).join('')}</div></div></section>`);
+    if (anchor) anchor.insertAdjacentHTML('afterend', `<section class="ice-tools" data-cms-skip><div class="wrap"><div class="ice-tools-h"><h2>${TL[0]}</h2><p>${TL[1]}</p></div><div class="ice-tools-g">${TOOLS.map(([u, d], i) => /#templates/.test(u) ? '' : `<a href="${PRE}${u}"><span class="ice-tools-ic">${tIcon(d)}</span><b>${TL[2][i][0]}</b><small>${TL[2][i][1]}</small><em aria-hidden="true">→</em></a>`).join('')}</div></div></section>`);
   }
   const ft = document.querySelector('footer.ftr');
   if (ft && !ft.querySelector('.ice-ftools')) ft.insertAdjacentHTML('afterbegin', `<div class="ice-ftools"><div class="wrap"><b>${TL[3]}</b>${TOOLS.map(([u], i) => `<a href="${PRE}${u}">${TL[2][i][0]}</a>`).join('')}</div></div>`);
