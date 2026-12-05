@@ -381,7 +381,7 @@ function phoneSearch() {
   b.onclick = () => { if (window.satinOpenSearch) window.satinOpenSearch(); else (document.querySelector('.hdr .xp-search') || document.querySelector('.sx-hbtn'))?.click(); };
   right.prepend(b);
 }
-function run() { try { if (HOME_RE.test(location.pathname)) holdVideo(); heroUp(); placePicker(); promo(); apparel(); landing(); studio3d(); tools(); flagTemplates(); flagInfo(); templatesPage(); phoneSearch(); motion(); parallax(); } catch (e) { console.warn('ice theme', e); } }
+function run() { try { if (HOME_RE.test(location.pathname)) holdVideo(); heroUp(); placePicker(); promo(); apparel(); landing(); studio3d(); tools(); flagTemplates(); flagInfo(); templatesPage(); document.querySelectorAll('.ice-msearch').forEach(b => b.remove()); /* one search on phones: the search field in the header (the extra magnifier button was removed) */ motion(); parallax(); } catch (e) { console.warn('ice theme', e); } }
 document.documentElement.classList.add('ice');
 const onScroll = () => document.documentElement.classList.toggle('ice-scrolled', scrollY > 8);
 addEventListener('scroll', onScroll, {passive: true}); onScroll();

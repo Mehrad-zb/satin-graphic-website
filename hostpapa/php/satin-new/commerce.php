@@ -555,6 +555,17 @@ function shop_order_text(array $o): string {
     $lines[] = 'Total: ' . shop_money((int)$o['total']);
     return implode("\n", $lines);
 }
+/** Customer block of the staff email: one "Label: value" per line (the email shows it as a table). */
+function shop_owner_customer_text(array $o): string {
+    $a = json_decode((string)$o['address'], true) ?: [];
+    $pick = shop_is_pickup_order($o) && trim((string)($a['street1'] ?? '')) === '';
+    $l = ['Customer:', 'Name: ' . $o['name']];
+    if (trim((string)($a['company'] ?? '')) !== '') $l[] = 'Company: ' . trim((string)$a['company']);
+    $l[] = 'Email: ' . $o['email'];
+    if (trim((string)$o['phone']) !== '') $l[] = 'Phone: ' . $o['phone'];
+    $l[] = $pick ? 'Delivery: Pickup at Satin' : 'Ship to: ' . str_replace("\n", ', ', shop_address_text($o));
+    return implode("\n", $l);
+}
 function shop_address_text(array $o): string {
     $a = json_decode($o['address'], true) ?: [];
     if (shop_is_pickup_order($o) && trim((string)($a['street1'] ?? '')) === '') // pickup: contact details only
@@ -603,7 +614,7 @@ function shop_notify_new(array $o, string $why): void {
     if (shop_order_paid($o)) foreach (json_decode($o['items'], true) ?: [] as $i) if (!empty($i['digitalKey']))
         $digital .= '- ' . ($i['digitalName'] ?? $i['name']) . (shop_item_downloadable($i) ? ' — download link emailed to the customer' : ' — NO FILE ATTACHED: upload it in Admin → Products and email the customer') . (!empty($i['adjustRequested']) ? ' · adjustment requested' : '') . "\n";
     notify_owner("Satin website: online order {$o['number']} — " . (SHOP_STATUSES[$o['status']] ?? $o['status']),
-        "Online order {$o['number']} ($why)\n\nCustomer: {$o['name']} <{$o['email']}> {$o['phone']}\n" . shop_address_text($o) . "\n\n" . shop_order_text($o) . ($digital ? "\n\nDigital delivery:\n$digital" : '') . "\n\nOpen in admin: $admin");
+        "Online order {$o['number']} ($why)\n\n" . shop_owner_customer_text($o) . "\n\nOrder:\n" . shop_order_text($o) . ($digital ? "\n\nDigital delivery:\n$digital" : '') . "\n\nOpen in admin: $admin");
 }
 function shop_mail_customer_received(array $o): void {
     $pay = $o['payment_url'] !== '' ? "Pay securely here: {$o['payment_url']}\n\n" : "We will review your order and artwork and email you a secure payment link shortly. No payment has been taken yet.\n\n";

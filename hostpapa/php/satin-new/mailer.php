@@ -25,10 +25,41 @@ function mail_settings(): array {
 
 /** Plain text → simple, readable HTML (links clickable). */
 function mail_text_html(string $text): string {
-    $h = htmlspecialchars($text, ENT_QUOTES, 'UTF-8');
-    $h = preg_replace('#(https?://[^\s<]+)#', '<a href="$1" style="color:#1d4ed8">$1</a>', $h);
-    return '<!doctype html><html><body style="margin:0;background:#f4f5f7;font-family:Arial,Helvetica,sans-serif;color:#16181d"><table role="presentation" width="100%" style="border-collapse:collapse"><tr><td align="center" style="padding:24px 12px">'
-        . '<table role="presentation" width="100%" style="max-width:560px;background:#ffffff;border-radius:12px"><tr><td style="padding:26px;font-size:14px;line-height:1.6;white-space:pre-line">' . $h
+    // Plain-text emails become a tidy card: first line = title, "Label: value" lines = a two-column table,
+    // "- item" lines = item rows, "…: https://…" = a button, blank lines = a new section. Uses <br>/tables only
+    // (Apple Mail / Outlook / Gmail ignore white-space:pre-line, which made every line run together).
+    $e = fn($s) => htmlspecialchars($s, ENT_QUOTES, 'UTF-8');
+    $ln = fn($h) => preg_replace('#(https?://[^\s<]+)#', '<a href="$1" style="color:#1d4ed8;word-break:break-all">$1</a>', $h);
+    $text = trim(str_replace(["\r\n", "\r"], "\n", $text));
+    $blocks = preg_split("/\n[ \t]*\n/", $text);
+    $td = 'padding:7px 0;border-bottom:1px solid #eef0f3;vertical-align:top;font-size:14px;line-height:1.45';
+    $body = ''; $first = true;
+    foreach ($blocks as $b) {
+        $rows = ''; $lines = explode("\n", $b);
+        foreach ($lines as $i => $l) {
+            if (trim($l) === '') continue;
+            if ($first) { // title
+                $first = false;
+                $body .= '<div style="font-size:18px;font-weight:bold;line-height:1.35;color:#16181d;margin:0 0 14px">' . $ln($e(trim($l))) . '</div>';
+                continue;
+            }
+            if (preg_match('#^\s*([^:\n]{1,40}):\s*(https?://\S+)\s*$#', $l, $m)) { // button
+                $rows .= '<tr><td colspan="2" style="padding:14px 0 4px"><a href="' . $e($m[2]) . '" style="display:inline-block;background:#d71f3a;color:#ffffff;text-decoration:none;font-weight:bold;font-size:14px;padding:11px 18px;border-radius:8px">' . $e(trim($m[1])) . ' →</a></td></tr>';
+            } elseif (preg_match('/^\s*-\s+(.+)$/', $l, $m)) { // item
+                $rows .= '<tr><td colspan="2" style="' . $td . ';font-weight:bold;color:#16181d;padding-top:10px">' . $ln($e($m[1])) . '</td></tr>';
+            } elseif (preg_match('/^(\s*)([^:\n<>@]{1,40}):\s+(.+)$/', $l, $m) && !preg_match('#https?$#i', $m[2])) { // label: value
+                $sub = $m[1] !== '';
+                $rows .= '<tr><td style="' . $td . ';color:#6b7280;width:38%;padding-right:12px' . ($sub ? ';padding-left:12px' : '') . '">' . $e(trim($m[2])) . '</td><td style="' . $td . ';color:#16181d' . (preg_match('/^(Total|Status)$/i', trim($m[2])) ? ';font-weight:bold' : '') . '">' . $ln($e(trim($m[3]))) . '</td></tr>';
+            } elseif (preg_match('/^\s*([^:\n]{1,40}):\s*$/', $l, $m)) { // section heading
+                $rows .= '<tr><td colspan="2" style="padding:12px 0 4px;font-size:12px;font-weight:bold;letter-spacing:.06em;text-transform:uppercase;color:#d71f3a">' . $e($m[1]) . '</td></tr>';
+            } else {
+                $rows .= '<tr><td colspan="2" style="' . $td . ';color:#16181d">' . $ln($e(trim($l))) . '</td></tr>';
+            }
+        }
+        if ($rows !== '') $body .= '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:0 0 14px">' . $rows . '</table>';
+    }
+    return '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;background:#f4f5f7;font-family:Arial,Helvetica,sans-serif;color:#16181d"><table role="presentation" width="100%" style="border-collapse:collapse"><tr><td align="center" style="padding:24px 12px">'
+        . '<table role="presentation" width="100%" style="max-width:560px;background:#ffffff;border-radius:12px"><tr><td style="padding:24px 22px">' . $body
         . '</td></tr></table><p style="font-size:11px;color:#8a8f98;margin:14px 0 0">Satin Graphic · 50 Viceroy Rd, Unit 22–23, Vaughan, ON · (905) 695-9147</p></td></tr></table></body></html>';
 }
 
