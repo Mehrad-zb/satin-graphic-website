@@ -1,5 +1,15 @@
 <?php
 declare(strict_types=1);
+/** Staff email about a quote the customer answered: title line, then "Label: value" lines (shown as tables). */
+function q_owner_text(array $r, array $c, string $head, array $extra): string {
+    $l = [$head, 'Customer:'];
+    foreach (['Name' => $c['name'] ?? '', 'Company' => $c['company'] ?? '', 'Email' => $c['email'] ?? '', 'Phone' => $c['phone'] ?? ''] as $k => $v) if (trim((string)$v) !== '') $l[] = "$k: " . trim((string)$v);
+    $l[] = ''; $l[] = 'Quote:'; $l[] = 'Quote: #' . $r['number_text'] . (trim((string)($r['title'] ?? '')) !== '' ? ' — ' . trim((string)$r['title']) : '');
+    $l[] = 'Total: ' . money_fmt((int)$r['total'], (string)$r['currency']);
+    foreach ($extra as $k => $v) if (trim((string)$v) !== '') $l[] = "$k: $v";
+    $l[] = ''; $l[] = 'Open quote in admin: ' . site_url() . '/admin/#/quotes/edit?id=' . $r['id'];
+    return implode("\n", $l);
+}
 // Price quotes (estimates): prepared in the admin, sent to the customer as a link, accepted or declined online,
 // and turned into an invoice on acceptance. Money is stored in cents, like invoices. Needs invoices_api.php.
 
@@ -252,13 +262,13 @@ function public_quote_route(string $path, string $method): void {
             catch (Throwable $e) { error_log('quote invoice: ' . $e->getMessage()); }
         }
         try { require_once __DIR__ . '/push.php'; push_event('invoices', '✅ Quote accepted', '#' . $r['number_text'] . ' · ' . ($c['name'] ?? '') . ' · ' . money_fmt((int)$r['total'], $r['currency']), '/admin/#/quotes/edit?id=' . $r['id'], 'q-' . $r['id']); } catch (Throwable $e) { }
-        notify_owner('Quote accepted: #' . $r['number_text'] . ' — ' . ($c['name'] ?? ''), $name . ' accepted price quote #' . $r['number_text'] . ' (' . money_fmt((int)$r['total'], $r['currency']) . ').' . ($invNo ? "\nInvoice #$invNo was created and emailed to the customer." : '') . "\n\n" . site_url() . '/admin/#/quotes');
+        notify_owner('Quote accepted: #' . $r['number_text'] . ' — ' . ($c['name'] ?? ''), q_owner_text($r, $c, 'Quote #' . $r['number_text'] . ' was accepted', ['Accepted by' => $name, 'Invoice' => $invNo ? "#$invNo created and emailed to the customer" : '']));
         json_out(['ok' => true, 'quote' => q_public(q_get($r['id']))]);
     }
     if ($path === '/api/quote/decline') {
         $reason = s($v['reason'] ?? '', 500);
         $pdo->prepare("UPDATE quotes SET status = 'declined', declined_at = ?, decline_reason = ?, updated_at = ? WHERE id = ?")->execute([$now, $reason, $now, $r['id']]);
-        notify_owner('Quote declined: #' . $r['number_text'] . ' — ' . ($c['name'] ?? ''), ($c['name'] ?? 'The customer') . ' declined price quote #' . $r['number_text'] . '.' . ($reason !== '' ? "\nReason: $reason" : '') . "\n\n" . site_url() . '/admin/#/quotes');
+        notify_owner('Quote declined: #' . $r['number_text'] . ' — ' . ($c['name'] ?? ''), q_owner_text($r, $c, 'Quote #' . $r['number_text'] . ' was declined', ['Reason' => $reason !== '' ? $reason : 'No reason given']));
         json_out(['ok' => true, 'quote' => q_public(q_get($r['id']))]);
     }
     json_out(['error' => 'Not found'], 404);

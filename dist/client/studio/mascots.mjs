@@ -217,6 +217,12 @@ export { lumOf };
 // Illustrated (raster) mascot characters, original AI-generated artwork for Satin Graphic, transparent PNG in
 // /satin/img/mascots/<key>.png (thumbnail <key>-220.webp). Design Studio adds them as an uploaded image layer.
 export const ART_MASCOTS = [
+  { key: 'pro-plumber', label: 'Plumber', tags: 'plumbing plumber pro' },
+  { key: 'pro-electrician', label: 'Electrician', tags: 'electrical electrician pro' },
+  { key: 'pro-carpenter', label: 'Carpenter', tags: 'carpentry carpenter pro' },
+  { key: 'pro-hvac', label: 'HVAC technician', tags: 'hvac heating cooling pro' },
+  { key: 'pro-landscaper', label: 'Landscaper', tags: 'landscaping lawn pro' },
+  { key: 'pro-painter', label: 'House painter', tags: 'painting painter pro' },
   { key: 'fox-electrician', label: 'Fox electrician', tags: 'electrical electrician' },
   { key: 'beaver-plumber', label: 'Beaver plumber', tags: 'plumbing plumber drains' },
   { key: 'polarbear-hvac', label: 'Polar bear HVAC technician', tags: 'hvac heating cooling' },

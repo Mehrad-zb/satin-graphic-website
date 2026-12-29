@@ -127,7 +127,7 @@ async function docModal(id) {
   const o = A().modal('<div class="empty">Loading…</div>'); o.querySelector('.modal').classList.add('es-wide');
   let d; try { d = (await A().api('/esign/doc?id=' + encodeURIComponent(id))).doc; } catch (e) { o.querySelector('.modal').innerHTML = `<div class="err">${esc(e.message)}</div>`; return; }
   const open = isOpen(d), send = A().can('agreements.send');
-  o.querySelector('.modal').innerHTML = `<header><h2>${esc(d.title)}</h2><button class="x" data-close>×</button></header>
+  o.querySelector('.modal').innerHTML = `<header><meta charset="utf-8"><h2>${esc(d.title)}</h2><button class="x" data-close>×</button></header>
     <p style="margin:-6px 0 14px">${pill(d.status)} <span class="hint">#${d.number} · version ${d.version}${d.superseded ? ' (superseded)' : ''}${d.signers.length > 1 ? ` · ${signedCount(d)} of ${d.signers.length} signed` : ''}</span></p>
     <div class="row-actions" style="margin-bottom:16px">${d.status === 'signed' ? `<a class="btn sm" href="/api/admin/esign/pdf?id=${d.id}&dl=1">Download signed PDF</a><a class="btn ghost sm" href="/api/admin/esign/pdf?id=${d.id}" target="_blank" rel="noopener">View PDF</a>` : ''}
       <a class="btn ghost sm" href="#/agreements/ready?doc=${d.id}" data-close>Open</a>${send && !d.superseded && d.status !== 'cancelled' ? `<a class="btn ghost sm" href="#/agreements/fill?doc=${d.id}" data-close>${d.status === 'draft' ? 'Continue editing' : 'Edit & resend'}</a>` : ''}${open && send ? `<button class="btn ghost sm" data-a="remind">Remind</button><button class="btn ghost sm" data-a="cancel">Cancel</button>` : ''}</div>
@@ -252,18 +252,23 @@ async function fillPage(id, docId, auto, form) { toTop();
   // design: "Free design promotion" / "Standard design fee" checkboxes and the "Design fee" amount are set from the pricing box
   const DZ = hasPR ? { free: t.fields.find(x => x.role === 'sender' && x.type === 'checkbox' && /free design promotion/i.test(x.label || '')), std: t.fields.find(x => x.role === 'sender' && x.type === 'checkbox' && /standard design fee/i.test(x.label || '')), fee: t.fields.find(x => x.role === 'sender' && x.type === 'text' && /^design fee$/i.test((x.label || '').trim())) } : {};
   const plain = fl => !PRIDS.has(fl.id) && !(hasPR && [DZ.free, DZ.std, DZ.fee].includes(fl));
-  const CALC = [['prod', '(Agreed price − Getting Started Deposit) × 50%'], ['tax', '13% HST on the agreed price'], ['total', 'Same as the agreed price (before tax)'], ['after', 'Agreed price + tax'], ['balance', 'Total after tax − Getting Started Deposit − production deposit (includes the HST still owed)']].filter(([r]) => PR[r]);
+  // order: price → HST on/off → tax → total; then the payments 1 → 2 → 3 (taken off the total with tax when HST is on, without tax when it is off)
+  const CALC = [['tax', '13% HST on the agreed price ($0 when HST is off)'], ['after', 'Agreed price + tax'], ['total', 'Same as the agreed price (before tax)'], ['prod', '50% of (total − Getting Started Deposit)'], ['balance', 'Total − Getting Started Deposit − production deposit']].filter(([r]) => PR[r]);
+  const TOT = CALC.filter(([r]) => ['tax', 'after', 'total'].includes(r)), PAY = CALC.filter(([r]) => ['prod', 'balance'].includes(r));
+  const crow = ([r, h], n) => `<div class="es-crow" data-row="${r}"${r === 'total' ? ' hidden' : ''}><div class="es-cl"><b>${n ? `<i class="es-pn">${n}</i>` : ''}${PRNAME[r]}</b><small>${h}</small><small class="es-left" data-left="${r}"></small></div><input data-pr="${r}" data-v="${PR[r].id}" inputmode="decimal" aria-label="${PRNAME[r]}"><span class="es-tag" data-tag="${r}"></span><button type="button" class="linkbtn es-rst" data-reset="${r}" hidden>Reset to auto</button></div>`;
   const pricingHTML = () => `<div class="es-pr">
       <div class="es-fgrid"><label class="field"><span>${PRNAME.price}</span><input data-pr="price" data-v="${PR.price.id}" inputmode="decimal" placeholder="$0.00"></label>
-      ${PR.start ? `<label class="field"><span>${PRNAME.start}</span><input data-pr="start" data-v="${PR.start.id}" inputmode="decimal" placeholder="$250.00"><small class="hint">Paid to start the project — part of the agreed price and taken off the balance, never added on top</small></label>` : ''}</div>
+        <div class="es-hstbox"><label class="es-switch"><input type="checkbox" role="switch" data-hst><i></i><span>Charge HST (13%, Ontario)</span></label><small class="hint" data-hstnote></small></div></div>
+      <h4 class="es-sub">Total</h4>
+      <div class="es-calc">${TOT.map(x => crow(x)).join('')}</div>
+      <h4 class="es-sub">Payments</h4>
+      <div class="es-calc">${PR.start ? `<div class="es-crow" data-row="start"><div class="es-cl"><b><i class="es-pn">1</i>${PRNAME.start} <span class="es-mut">(design deposit)</span></b><small>Paid to start the project — part of the total and taken off the balance, never added on top</small><small class="es-left" data-left="start"></small></div><input data-pr="start" data-v="${PR.start.id}" inputmode="decimal" placeholder="$250.00" aria-label="${PRNAME.start}"><span class="es-tag auto">Entered</span></div>` : ''}${PAY.map((x, k) => crow(x, k + (PR.start ? 2 : 1))).join('')}</div>
       <div class="es-design"><span class="es-dl">Design</span>
         <label class="es-check" style="margin:0"><input type="radio" name="es-design" value="free" data-design> Free Design Promotion Applied</label>
         <label class="es-check" style="margin:0"><input type="radio" name="es-design" value="std" data-design> Standard Design Fee Applied</label>
         ${DZ.free ? `<input type="checkbox" data-v="${DZ.free.id}" data-dz="free" hidden>` : ''}${DZ.std ? `<input type="checkbox" data-v="${DZ.std.id}" data-dz="std" hidden>` : ''}
         <label class="field es-dfee"><span>Design fee</span><input data-dfee ${DZ.fee ? `data-v="${DZ.fee.id}"` : ''} inputmode="decimal" placeholder="$0.00"><small class="hint" data-dfeehint></small></label>
         <span class="es-free" data-freepill>✓ Professional Design Included — FREE</span></div>
-      <div class="es-prrow"><label class="es-check" style="margin:0"><input type="checkbox" data-hst> Apply HST (13%, Ontario)</label><span class="es-remain" data-remain></span></div>
-      <div class="es-calc">${CALC.map(([r, h]) => `<div class="es-crow" data-row="${r}"><div class="es-cl"><b>${PRNAME[r]}</b><small>${h}</small></div><input data-pr="${r}" data-v="${PR[r].id}" inputmode="decimal" aria-label="${PRNAME[r]}"><span class="es-tag" data-tag="${r}"></span><button type="button" class="linkbtn es-rst" data-reset="${r}" hidden>Reset to auto</button></div>`).join('')}</div>
       <div class="es-prwarn" data-prwarn hidden></div>
       <div class="es-prconf"><span class="es-prstate" data-prstate></span><span class="es-pract"><button type="button" class="btn ghost sm" data-recalc>Recalculate all</button><button type="button" class="btn sm" data-confirm>Confirm pricing</button></span></div>
     </div>`;
@@ -293,25 +298,33 @@ async function fillPage(id, docId, auto, form) { toTop();
   const recalc = () => {
     if (!hasPR) return;
     const P = num(pin('price').value), S = PR.start ? r2(num(pin('start').value) || 0) : 0, hst = $('[data-hst]', c).checked;
-    const rm = $('[data-remain]', c); rm.textContent = P != null ? `Remaining before production: ${cad(r2(P - S))}` : '';
+    $('[data-hstnote]', c).textContent = hst ? 'On — the payments are worked out on the total with tax' : 'Off — no tax: the payments are worked out on the price without tax';
     const shown = r => PS.manual[r] ? num(pin(r).value) : null, auto = {};
     if (P != null) {
-      auto.prod = r2((P - S) * .5); auto.tax = hst ? r2(P * .13) : 0; auto.total = P;
+      auto.tax = hst ? r2(P * .13) : 0; auto.total = P;
       const tot = shown('total') ?? auto.total, tax = shown('tax') ?? auto.tax; auto.after = r2(tot + tax);
-      const after = shown('after') ?? auto.after, prod = shown('prod') ?? auto.prod; auto.balance = r2(after - S - prod);
+      const after = shown('after') ?? auto.after; auto.prod = r2((after - S) * .5);
+      const prod = shown('prod') ?? auto.prod; auto.balance = r2(after - S - prod);
     }
     for (const [r] of CALC) { if (!PS.manual[r]) pin(r).value = P == null ? '' : cad(auto[r]);
       const t = $(`[data-tag="${r}"]`, c); t.textContent = PS.manual[r] ? 'Manually adjusted' : 'Auto'; t.className = 'es-tag ' + (PS.manual[r] ? 'man' : 'auto'); $(`[data-reset="${r}"]`, c).hidden = !PS.manual[r]; }
     // non-blocking checks on the amounts that are shown
     const w = [], v = r => PR[r] ? num(pin(r).value) : null, diff = (a, b) => a != null && b != null && Math.abs(a - b) > .005;
-    PS.bad = P != null && S > P ? `The Getting Started Deposit (${cad(S)}) can't be more than the agreed project price (${cad(P)}).` : P != null && P < 0 ? 'The agreed price can’t be negative.' : '';
+    const base = P == null ? null : PR.after ? (v('after') ?? P) : r2((v('total') ?? P) + (v('tax') ?? 0)); // the amount the payments add up to
+    PS.bad = P != null && S > base ? `The Getting Started Deposit (${cad(S)}) can't be more than the total (${cad(base)}).` : P != null && P < 0 ? 'The agreed price can’t be negative.' : '';
     if (P != null && !PS.bad) {
       if (PS.manual.total && diff(v('total'), P)) w.push(`Total project amount (${cad(v('total'))}) is not the agreed price (${cad(P)}).`);
-      if (PS.manual.prod && diff(v('prod'), r2((P - S) * .5))) w.push(`Production deposit is not 50% of (price − start deposit) = ${cad(r2((P - S) * .5))}.`);
+      if (PS.manual.prod && diff(v('prod'), r2((base - S) * .5))) w.push(`Production deposit is not 50% of (total − start deposit) = ${cad(r2((base - S) * .5))}.`);
       if (PS.manual.tax && diff(v('tax'), hst ? r2(P * .13) : 0)) w.push(`Tax is not ${hst ? '13% HST = ' + cad(r2(P * .13)) : '$0.00 (HST is off)'}.`);
       if (PR.after && diff(v('after'), r2((v('total') ?? 0) + (v('tax') ?? 0)))) w.push(`Total after tax should be ${cad(r2((v('total') ?? 0) + (v('tax') ?? 0)))} (total + tax).`);
-      if (PR.balance && diff(v('balance'), r2((v('after') ?? 0) - S - (v('prod') ?? 0)))) w.push(`Final balance due should be ${cad(r2((v('after') ?? 0) - S - (v('prod') ?? 0)))} (after tax − start deposit − production deposit).`);
+      if (PR.balance && diff(v('balance'), r2(base - S - (v('prod') ?? 0)))) w.push(`Final balance due should be ${cad(r2(base - S - (v('prod') ?? 0)))} (total − start deposit − production deposit).`);
     }
+    // what is paid and what is left after each payment
+    const left = (r, x) => { const el = $(`[data-left="${r}"]`, c); if (el) el.textContent = x; };
+    const pd = v('prod') ?? 0, bl = v('balance') ?? 0;
+    left('start', base == null ? '' : `Paid so far ${cad(S)} · left ${cad(r2(base - S))}`);
+    left('prod', base == null ? '' : `Paid so far ${cad(r2(S + pd))} · left ${cad(r2(base - S - pd))}`);
+    left('balance', base == null ? '' : `Paid in total ${cad(r2(S + pd + bl))} of ${cad(base)}`);
     // only typed-over amounts can differ from the formulas: say so clearly (auto amounts always follow the formulas)
     const wb = $('[data-prwarn]', c); wb.hidden = !w.length && !PS.bad;
     wb.innerHTML = PS.bad ? `<b>${esc(PS.bad)}</b>` : w.length ? `<b>Manually adjusted amounts differ from the formulas</b><ul>${w.map(x => `<li>${esc(x)}</li>`).join('')}</ul><small>Press “Reset to auto” next to an amount to use the formula again, or confirm if the adjustment is intended.</small>` : '';

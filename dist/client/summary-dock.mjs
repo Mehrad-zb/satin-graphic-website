@@ -25,8 +25,26 @@ export function mountSummaryDock(box, o = {}) {
   dock.className = 'sum-dock';
   dock.setAttribute('aria-hidden', 'true'); // a duplicate of the panel's own controls; assistive tech uses the real ones
   dock.setAttribute('data-no-translate', ''); // it copies text that is already translated
-  dock.innerHTML = '<div class="sum-dock-t"><b></b><small></small></div><button type="button" class="btn" tabindex="-1"></button>';
+  dock.innerHTML = '<div class="sum-dock-t"><b></b><small></small></div><button type="button" class="btn" tabindex="-1"></button><div class="sum-dock-af" hidden></div>';
   const b = dock.querySelector('b'), small = dock.querySelector('small'), btn = dock.querySelector('button');
+  // Affirm "as low as $X/month" under the docked price (Stripe's official messaging element; hidden when not eligible)
+  if (!document.getElementById('sum-dock-af-css')) { const st = document.createElement('style'); st.id = 'sum-dock-af-css'; st.textContent = '.sum-dock{flex-wrap:wrap}.sum-dock-af{order:3;flex:1 0 100%;width:100%;margin-top:6px;padding:7px 10px 5px;border-radius:10px;background:#f5f5ff;border:1px solid #dcdffb}.sum-dock-af[hidden]{display:none}'; document.head.append(st); }
+  const af = dock.querySelector('.sum-dock-af'); let afEl = null, afAmt = -1, afCfg = null;
+  const stripeJs = () => window.Stripe ? Promise.resolve() : new Promise((res, rej) => { let s = document.querySelector('script[src^="https://js.stripe.com/v3"]'); if (!s) { s = document.createElement('script'); s.src = 'https://js.stripe.com/v3/'; document.head.append(s); } s.addEventListener('load', res); s.addEventListener('error', rej); setTimeout(() => window.Stripe ? res() : rej(new Error('timeout')), 15000); });
+  const affirm = async big => {
+    const m = String(big || '').replace(/\s/g, '').match(/\$([\d,]+\.\d{2})/), amt = m ? Math.round(parseFloat(m[1].replace(/,/g, '')) * 100) : 0;
+    if (amt === afAmt) return; afAmt = amt;
+    try {
+      afCfg ||= await fetch('/api/payments/config', { credentials: 'same-origin' }).then(r => r.ok ? r.json() : {}).catch(() => ({}));
+      const A = afCfg.affirm;
+      if (!A?.pk || amt < A.min || amt > A.max) { af.hidden = true; return; }
+      await stripeJs();
+      if (amt !== afAmt || !window.Stripe) return;
+      if (!afEl) { afEl = window.Stripe(A.pk).elements({ appearance: { variables: { fontSizeBase: '12.5px', colorText: '#172337', fontWeightNormal: '600' } } }).create('paymentMethodMessaging', { amount: amt, currency: 'CAD', paymentMethodTypes: ['affirm'], countryCode: 'CA' }); afEl.mount(af); }
+      else afEl.update({ amount: amt });
+      af.hidden = false;
+    } catch { af.hidden = true; }
+  };
   document.body.append(dock);
   box._summaryDock = dock;
 
@@ -64,6 +82,7 @@ export function mountSummaryDock(box, o = {}) {
     raf = 0;
     const [big, sub] = totals();
     b.textContent = big || ''; small.textContent = sub || '';
+    affirm(big);
     dock.classList.toggle('no-total', !big);
     const p = primary();
     btn.textContent = text(p);

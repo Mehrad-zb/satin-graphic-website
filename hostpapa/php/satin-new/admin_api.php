@@ -10,15 +10,35 @@ function admin_route(string $path, string $method): void {
     $pdo = adb();
     require_once __DIR__ . '/twofa.php'; twofa_db();
     if (str_starts_with($r, '/2fa')) twofa_route($r, $method, $pdo);
+    // private staging site: a signed-in member (with two-step sign-in) gets the pass cookie that .htaccess checks
+    if ($r === '/staging-pass' && $method === 'GET') {
+        header('Cache-Control: no-store');
+        $next = (string)($_GET['next'] ?? '/'); if (!preg_match('#^/(?![/\\\\])[^\s]*$#', $next)) $next = '/';
+        $u = current_user();
+        if (!$u) { header('Location: /admin/', true, 302); exit; }
+        if (preg_match('/^new\.satingraphic\.ca(:\d+)?$/i', (string)($_SERVER['HTTP_HOST'] ?? ''))) setcookie('sg_stage', (string)(require __DIR__ . '/staging_key.php'), ['expires' => time() + 30 * 86400, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
+        header('Location: ' . $next, true, 302); exit;
+    }
     if ($r === '/security' || $r === '/security/check') { require_once __DIR__ . '/secwatch.php'; secwatch_route($r, $method); }
     if (str_starts_with($r, '/requests')) { migrate_replies($pdo); require_once __DIR__ . '/thread.php'; thread_db(); }
+
+    // ---------- site colour theme (Dec 2026): Admin → Site theme writes public_html/site-theme.json, read by the website ----------
+    if ($r === '/site-theme' && $method === 'POST') {
+        $u = require_user('settings.edit');
+        $v = body_json(500);
+        $t = (($v['theme'] ?? '') === 'classic') ? 'classic' : 'forest';
+        $ok = @file_put_contents(dirname(__DIR__) . '/public_html/site-theme.json', json_encode(['theme' => $t, 'updatedAt' => now_iso(), 'updatedBy' => $u['name']], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), LOCK_EX);
+        if ($ok === false) json_out(['error' => 'Could not save the theme. Try again.'], 500);
+        audit($u, 'site theme', $t);
+        json_out(['ok' => true, 'theme' => $t]);
+    }
 
     // ---------- session ----------
     if ($r === '/me' && $method === 'GET') {
         $u = current_user();
         $hasUsers = (int)$pdo->query('SELECT COUNT(*) n FROM admin_users')->fetch()['n'] > 0;
         if (!$u) json_out(['user' => null, 'setupNeeded' => !$hasUsers]);
-        json_out(['user' => public_user($u), 'permissions' => $u['permissions'], 'csrf' => $u['csrf'], 'roleName' => all_roles()[$u['role']]['name'] ?? $u['role'], 'statuses' => REQUEST_STATUSES]);
+        json_out(['user' => public_user($u), 'permissions' => $u['permissions'], 'csrf' => $u['csrf'], 'roleName' => all_roles()[$u['role']]['name'] ?? $u['role'], 'statuses' => REQUEST_STATUSES, 'twofaRequired' => false]);
     }
 
     if ($r === '/login' && $method === 'POST') {
@@ -36,6 +56,20 @@ function admin_route(string $path, string $method): void {
             $code = (string)($v['code'] ?? '');
             if ($code === '') json_out(['error' => 'Enter the 6-digit code from your authenticator app.', 'twofa' => true], 401);
             if (!twofa_check($u, $code)) { note_attempt($key); note_attempt('login:' . $email); json_out(['error' => 'That code is not correct. Try the newest code in your app.', 'twofa' => true], 401); }
+        }
+        if (empty($u['totp_secret']) && TWOFA_REQUIRED) { // no authenticator app: a one-time code sent by email is the second step
+            $mc = preg_replace('/\D/', '', (string)($v['code'] ?? ''));
+            if ($mc === '') {
+                if (rate_limited('mailcode:' . $u['id'], 6, 900)) json_out(['error' => 'Too many codes sent. Try again in 15 minutes.'], 429);
+                note_attempt('mailcode:' . $u['id']);
+                $c = str_pad((string)random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+                $pdo->prepare('UPDATE admin_users SET mail_code = ?, mail_code_exp = ? WHERE id = ?')->execute([hash('sha256', $u['id'] . ':' . $c), time() + 600, $u['id']]);
+                send_mail($u['email'], 'Your Satin admin sign-in code: ' . $c, "Your sign-in code for the Satin Graphic admin is: $c\n\nIt works for 10 minutes. If you did not try to sign in, change your password and tell the owner.");
+                json_out(['error' => 'We emailed a 6-digit code to ' . $u['email'] . '. Enter it below (check the spam folder too).', 'twofa' => true, 'emailCode' => true], 401);
+            }
+            $ok = !empty($u['mail_code']) && (int)($u['mail_code_exp'] ?? 0) > time() && hash_equals((string)$u['mail_code'], hash('sha256', $u['id'] . ':' . $mc));
+            if (!$ok) { note_attempt($key); note_attempt('login:' . $email); json_out(['error' => 'That code is not correct or has expired. Reload the page and sign in again for a new code.', 'twofa' => true, 'emailCode' => true], 401); }
+            $pdo->prepare('UPDATE admin_users SET mail_code = NULL, mail_code_exp = 0 WHERE id = ?')->execute([$u['id']]);
         }
         if (password_needs_rehash($u['pass_hash'], PASSWORD_DEFAULT)) $pdo->prepare('UPDATE admin_users SET pass_hash = ? WHERE id = ?')->execute([password_hash($pass, PASSWORD_DEFAULT), $u['id']]);
         $s = start_session($u); audit($u, 'login');
@@ -360,6 +394,9 @@ function admin_route(string $path, string $method): void {
     if ($r === '/esign' || str_starts_with($r, '/esign/')) { require_once __DIR__ . '/esign.php'; esign_admin_route($r, $method); }
     if ($r === '/feedback' && $method === 'GET') { require_once __DIR__ . '/feedback.php'; feedback_report(); }
     if ($r === '/portfolio' || str_starts_with($r, '/portfolio/')) { require_once __DIR__ . '/portfolio.php'; pf_admin_route($r, $method); }
+    if ($r === '/wrap3d' || str_starts_with($r, '/wrap3d/')) { require_once __DIR__ . '/wrap3d_admin.php'; wrap3d_admin_route($r, $method); }
+    if ($r === '/apparel' || str_starts_with($r, '/apparel/')) { require_once __DIR__ . '/apparel_admin.php'; apparel_admin_route($r, $method); }
+    if ($r === '/apparel' || str_starts_with($r, '/apparel/')) { require_once __DIR__ . '/apparel_admin.php'; apparel_admin_route($r, $method); }
     if (str_starts_with($r, '/site/') || str_starts_with($r, '/media')) { require_once __DIR__ . '/site_api.php'; site_route($r, $method); }
 
     json_out(['error' => 'This part of the admin is coming soon.'], 404);

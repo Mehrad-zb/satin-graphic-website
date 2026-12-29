@@ -1,0 +1,5 @@
+# Black Friday ended Nov 30, 2026: from Dec 1 (server time) this page sends visitors to the home page
+RewriteEngine On
+RewriteOptions Inherit
+RewriteCond %{TIME} >20261201055959
+RewriteRule ^ /satin/ [R=301,L]

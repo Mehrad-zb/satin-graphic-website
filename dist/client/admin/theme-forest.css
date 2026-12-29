@@ -1,0 +1,24 @@
+/* Satin admin — Forest theme (Dec 2026). Active when <html> has .sg-forest (follows Admin → Site theme). */
+html.th-forest{--ink:#151a16;--ink-2:#2e3a31;--mut:#5d665e;--line:#e2dccf;--bg:#f4f1ea;--card:#fffdf9;--accent:#2f4a35;--accent-2:#e7eee0;--blue:#2f4a35;--ok:#2f6b3f;--ok-bg:#e3efdf;--side:#151a16;--side-2:#232b25;--top:#101511}
+html.th-forest body{background:var(--bg);color:var(--ink);font-family:Inter,'Wix Madefor Text',Vazirmatn,system-ui,sans-serif}
+html.th-forest :is(h1,h2,h3){letter-spacing:-.01em}
+html.th-forest :is(.btn:not(.ghost):not(.sm.ghost),button.btn:not(.ghost)){background:#2f4a35;border-color:#2f4a35;color:#eee7d6}
+html.th-forest .btn:not(.ghost):hover{background:#24392a}
+html.th-forest .btn.ghost{color:#2f4a35;border-color:#cfd8c8}
+html.th-forest a:not(.btn){color:#2f4a35}
+html.th-forest :is(input,select,textarea):focus{outline-color:#2f4a35;border-color:#4f7a45!important;box-shadow:0 0 0 3px #a9c29a55!important}
+html.th-forest ::selection{background:#a9c29a;color:#151a16}
+html.th-forest img[src*="/satin/img/logo.png"],html.th-forest img[src*="/satin/img/logo.svg"]{content:url('/satin/img/logo-forest.svg')}
+html.th-forest .auth img[src*="/satin/img/logo"]{content:url('/satin/img/logo.svg');filter:none}
+html.th-forest :is(header.wtop,aside.side){background:#151a16!important;border-color:#232b25!important;color:#eee7d6}
+html.th-forest :is(header.wtop,aside.side) :is(a,button,span,b,small,div,svg,label){color:#d8d1bf}
+html.th-forest aside.side :is(a,button):hover{background:#232b25!important;color:#eee7d6!important}
+html.th-forest aside.side :is(a.on,a.active,a[aria-current],.on>a,.active>a){background:#2f4a35!important;color:#eee7d6!important}
+html.th-forest aside.side :is(a.on,a.active,a[aria-current]) *{color:#eee7d6!important}
+html.th-forest aside.side :is(.grp,.group,.nav-group,h4,.cap){color:#8f9a8c!important}
+html.th-forest header.wtop :is(input,.search,[class*=search]){background:#232b25!important;color:#eee7d6!important;border-color:#2f3a32!important}
+html.th-forest header.wtop input::placeholder{color:#9aa395}
+html.th-forest :is(.pill.confirmed){background:#e3efdf;color:#2f6b3f}
+html.th-forest :is(.card,.modal,.panel){background:var(--card)}
+
+html.th-forest img[src*="/satin/img/logo"]{mix-blend-mode:normal!important;filter:none!important}

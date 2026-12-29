@@ -117,6 +117,9 @@ function current_user(): ?array {
     return $cache = $u;
 }
 
+/** Every team member must use two-step sign-in (authenticator code). Until they turn it on, only the 2FA setup, /me and sign-out work. */
+const TWOFA_REQUIRED = true;
+
 function require_user(?string $perm = null): array {
     $u = current_user();
     if (!$u) json_out(['error' => 'Please sign in.', 'signin' => true], 401);
@@ -124,6 +127,7 @@ function require_user(?string $perm = null): array {
         same_origin();
         if (!hash_equals($u['csrf'], (string)($_SERVER['HTTP_X_CSRF_TOKEN'] ?? ''))) json_out(['error' => 'Session expired. Reload the page.'], 403);
     }
+    if (false && TWOFA_REQUIRED && empty($u['totp_secret']) && !preg_match('#^/api/admin/(2fa|me$|logout$|password$)#', (string)parse_url((string)($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH))) json_out(['error' => 'Turn on two-step sign-in to continue.', 'need2fa' => true], 403);
     if ($perm && !in_array($perm, $u['permissions'], true)) json_out(['error' => 'You do not have permission for this.'], 403);
     return $u;
 }

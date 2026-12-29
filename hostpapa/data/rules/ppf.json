@@ -1,1 +1,155 @@
-{"rule":{"id":"ppf","label":"Paint Protection Film","path":"/satin/vehicle-wraps/paint-protection-film","fields":[{"key":"vehicle","label":"Vehicle category","type":"select","default":1,"options":[{"label":"Sedan","value":1},{"label":"SUV","value":1.2},{"label":"Pickup","value":1.3}]},{"key":"coverage","label":"Coverage","type":"select","default":1,"options":[{"label":"Partial front","value":1},{"label":"Full front","value":1.5},{"label":"Full vehicle","value":3}]}],"constants":{"base":0},"formula":"base * vehicle * coverage","deposit":{"type":"percent","value":50},"discount":{"type":"percent","value":0},"taxPercent":13,"revision":0,"priceOnRequest":true,"updateVersion":4}}
+{
+ "rule": {
+  "id": "ppf",
+  "label": "Paint Protection Film",
+  "path": "/satin/vehicle-wraps/paint-protection-film",
+  "fields": [
+   {
+    "key": "vehicle",
+    "label": "Vehicle",
+    "type": "select",
+    "default": 1,
+    "options": [
+     {
+      "label": "Car / sedan",
+      "value": 1
+     },
+     {
+      "label": "SUV / crossover",
+      "value": 1.1
+     },
+     {
+      "label": "Large SUV / pickup",
+      "value": 1.25
+     },
+     {
+      "label": "Sports / exotic",
+      "value": 1.4
+     }
+    ]
+   },
+   {
+    "key": "coverage",
+    "label": "Coverage",
+    "type": "select",
+    "default": 0.3823,
+    "options": [
+     {
+      "label": "Partial front",
+      "value": 0.1987
+     },
+     {
+      "label": "Full front",
+      "value": 0.3823
+     },
+     {
+      "label": "Full body",
+      "value": 1
+     }
+    ]
+   },
+   {
+    "key": "film",
+    "label": "Film",
+    "type": "select",
+    "default": 1,
+    "options": [
+     {
+      "label": "XPEL",
+      "value": 1
+     },
+     {
+      "label": "3M",
+      "value": 0.95
+     },
+     {
+      "label": "Avery",
+      "value": 0.9
+     },
+     {
+      "label": "Regular",
+      "value": 0.7
+     }
+    ]
+   },
+   {
+    "key": "finish",
+    "label": "Finish",
+    "type": "select",
+    "default": 1,
+    "options": [
+     {
+      "label": "Gloss",
+      "value": 1
+     },
+     {
+      "label": "Matte",
+      "value": 1.15
+     },
+     {
+      "label": "Colour PPF",
+      "value": 1.1
+     }
+    ]
+   },
+   {
+    "key": "doorcups",
+    "label": "Door handle cups",
+    "type": "checkbox",
+    "default": 0
+   },
+   {
+    "key": "edges",
+    "label": "Door edges",
+    "type": "checkbox",
+    "default": 0
+   },
+   {
+    "key": "rockers",
+    "label": "Rocker panels",
+    "type": "checkbox",
+    "default": 0
+   },
+   {
+    "key": "ledge",
+    "label": "Rear bumper load area",
+    "type": "checkbox",
+    "default": 0
+   },
+   {
+    "key": "pillars",
+    "label": "A-pillars + roof edge",
+    "type": "checkbox",
+    "default": 0
+   }
+  ],
+  "constants": {
+   "base": 5990,
+   "addDoorcups": 120,
+   "addEdges": 150,
+   "addRockers": 490,
+   "addLedge": 150,
+   "addPillars": 390
+  },
+  "constantLabels": {
+   "base": "Full body price · car / sedan · XPEL · gloss",
+   "addDoorcups": "Door handle cups",
+   "addEdges": "Door edges",
+   "addRockers": "Rocker panels",
+   "addLedge": "Rear bumper load area",
+   "addPillars": "A-pillars + roof edge"
+  },
+  "formula": "round(base * vehicle * coverage * film * finish / 10) * 10 + if(coverage == 1, 0, if(doorcups, addDoorcups, 0) + if(edges, addEdges, 0) + if(rockers, addRockers, 0) + if(ledge, addLedge, 0) + if(pillars, addPillars, 0))",
+  "deposit": {
+   "type": "percent",
+   "value": 50
+  },
+  "discount": {
+   "type": "percent",
+   "value": 0
+  },
+  "taxPercent": 13,
+  "updateVersion": 6,
+  "priceNote": "Starting price for a vehicle in good condition. Paint correction and custom body kits are quoted after a free inspection."
+ }
+}

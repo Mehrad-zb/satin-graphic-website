@@ -73,7 +73,23 @@ async function route() {
 const METHOD = { email: 'Email', password: 'Email', google: 'Google', facebook: 'Facebook' };
 const addrText = a => a ? [a.street1, a.street2, [a.city, a.state, a.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ') : '';
 const pills = l => (l || []).map(m => `<span class="pill ${m === 'google' ? 'confirmed' : m === 'facebook' ? 'contacted' : ''}">${METHOD[m] || esc(m)}</span>`).join(' ') || '—';
+/* account type (Dec 2026): New (not checked yet) / Customer / Reseller / Reseller applied / Reseller declined — a pill and a row colour */
+const TYPE = a => a.reseller === 'approved' ? ['Reseller', 'rs-ok'] : a.reseller === 'pending' ? ['Reseller applied', 'rs-pend'] : a.review === 'new' ? ['New', 'rs-new'] : a.reseller === 'rejected' ? ['Customer · reseller declined', 'rs-cust'] : ['Customer', 'rs-cust'];
+function memCss() {
+  if (document.getElementById('mem-css')) return;
+  const st = document.createElement('style'); st.id = 'mem-css';
+  st.textContent = `.mem-t td{vertical-align:middle}.mem-t td:first-child{min-width:240px}.mem-t small{word-break:normal}.mem-t td small{display:block;color:var(--mut,#6b7280);font-size:12.5px;margin-top:2px;overflow-wrap:anywhere}
+.mem-t .mem-n{font-weight:700;white-space:nowrap}.mem-t .mem-act{white-space:nowrap;text-align:right}.mem-t .mem-act .btn{margin-left:4px}
+.mem-ty{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap}
+.mem-ty.rs-ok{background:#111318;color:#fff}.mem-ty.rs-pend{background:#fef3c7;color:#92400e}.mem-ty.rs-new{background:#dbeafe;color:#1e40af}.mem-ty.rs-cust{background:#eef0f3;color:#374151}
+.mem-t tr.rs-ok>td:first-child{box-shadow:inset 4px 0 0 #111318}.mem-t tr.rs-ok{background:#f6f7f9}
+.mem-t tr.rs-pend>td:first-child{box-shadow:inset 4px 0 0 #f59e0b}.mem-t tr.rs-pend{background:#fffbeb}
+.mem-t tr.rs-new>td:first-child{box-shadow:inset 4px 0 0 #3b82f6}.mem-t tr.rs-new{background:#f5f9ff}
+.mem-t .mem-in{font-size:11.5px;color:var(--mut,#6b7280);text-decoration:underline}`;
+  document.head.append(st);
+}
 async function members(params) {
+  memCss();
   const c = A().shell('Website members', 'Business', '<div class="card empty">Loading…</div>', '/web-members');
   let acc, des = { designs: [] }, cus = { customers: [] };
   try {
@@ -89,8 +105,8 @@ async function members(params) {
       <select class="input" data-range style="width:auto">${RANGES.map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select>
       <span data-custom style="display:none;gap:6px;align-items:center"><input class="input" type="date" data-from style="width:auto"> – <input class="input" type="date" data-to style="width:auto"></span>
       <select class="input" data-m style="width:auto"><option value="">Any sign-in</option><option value="email">Email</option><option value="google">Google</option><option value="facebook">Facebook</option></select>
-      <select class="input" data-f style="width:auto"><option value="">All members</option><option value="designs">With designs</option><option value="orders">With orders</option><option value="unverified">Email not confirmed</option><option value="nocust">Not in Customers</option><option value="disabled">Disabled</option></select>
-    </div><p class="hint" data-count style="margin:10px 0"></p><div data-list></div></div>`;
+      <select class="input" data-f style="width:auto"><option value="">All members</option><option value="new">New — to check</option><option value="resellers">Resellers (approved)</option><option value="applied">Reseller applications</option><option value="customers">Customers</option><option value="designs">With designs</option><option value="orders">With orders</option><option value="unverified">Email not confirmed</option><option value="nocust">Not in Customers</option><option value="disabled">Disabled</option></select>
+    </div><div data-new></div><p class="hint" data-count style="margin:10px 0"></p><div data-list></div></div>`;
   const $ = s => c.querySelector(s);
   let rows = all;
   const draw = () => {
@@ -102,22 +118,36 @@ async function members(params) {
       if ((f || t) && !when) return false; if (f && when < f) return false; if (t && when > t) return false;
       if (m && !(a.methods || []).includes(m)) return false;
       if (fl === 'designs' && !a.designs.length) return false; if (fl === 'orders' && !a.orders) return false;
+      if (fl === 'new' && a.review !== 'new') return false; if (fl === 'resellers' && a.reseller !== 'approved') return false; if (fl === 'applied' && a.reseller !== 'pending') return false; if (fl === 'customers' && (a.reseller === 'approved' || a.reseller === 'pending' || a.review === 'new')) return false;
       if (fl === 'unverified' && a.verified) return false; if (fl === 'nocust' && a.cust) return false; if (fl === 'disabled' && a.status === 'active') return false;
       if (q && ![a.name, a.email, a.phone, a.company, addrText(a.address)].join(' ').toLowerCase().includes(q)) return false;
       return true;
     });
     $('[data-count]').textContent = `${rows.length} of ${all.length} members`;
-    $('[data-list]').innerHTML = rows.length ? `<table class="table"><thead><tr><th>Member</th><th>Sign-in</th><th>Email</th><th class="num">Orders</th><th class="num">Designs</th><th>Joined</th><th>Last sign-in</th><th></th></tr></thead><tbody>${rows.slice(0, 500).map(a => `<tr data-open="${esc(a.id)}" style="cursor:pointer">
-      <td><b>${esc(a.name || '—')}</b>${a.cust ? ' <span class="pill confirmed" title="Also in Customers">Customer</span>' : ''}<small>${esc([a.email, a.phone, a.company].filter(Boolean).join(' · '))}</small></td><td>${pills(a.methods)}</td>
+    $('[data-list]').innerHTML = rows.length ? `<table class="table mem-t"><thead><tr><th>Member</th><th>Type</th><th>Sign-in</th><th>Email</th><th class="num">Orders</th><th class="num">Designs</th><th>Joined</th><th>Last sign-in</th><th></th></tr></thead><tbody>${rows.slice(0, 500).map(a => { const [tl, tc] = TYPE(a); return `<tr data-open="${esc(a.id)}" class="${tc}" style="cursor:pointer">
+      <td><div class="mem-n">${esc(a.name || '—')}</div><small>${esc(a.email)}</small>${a.phone || a.company ? `<small>${esc([a.phone, a.company].filter(Boolean).join(' · '))}</small>` : ''}${a.cust ? '<a class="mem-in" href="#/customers?q=' + encodeURIComponent(a.email) + '" onclick="event.stopPropagation()">also in Customers</a>' : ''}</td>
+      <td><span class="mem-ty ${tc}">${esc(tl)}</span></td><td>${pills(a.methods)}</td>
       <td>${a.verified ? '<span class="pill confirmed">Confirmed</span>' : '<span class="pill">Not confirmed</span>'}${a.status !== 'active' ? ' <span class="pill cancelled">Disabled</span>' : ''}</td>
       <td class="num">${a.orders || 0}</td><td class="num">${a.designs.length ? `<b>${a.designs.length}</b>` : '0'}</td>
-      <td>${esc(A().fmtDate(a.createdAt))}</td><td>${a.lastLogin ? esc(A().fmtDate(a.lastLogin)) : '—'}</td><td style="text-align:right"><button class="btn ghost sm" data-open="${esc(a.id)}">View</button></td></tr>`).join('')}</tbody></table>${rows.length > 500 ? '<p class="hint">Showing the first 500 — search or filter to narrow the list. Export includes every match.</p>' : ''}`
+      <td>${esc(A().fmtDate(a.createdAt))}</td><td>${a.lastLogin ? esc(A().fmtDate(a.lastLogin)) : '—'}</td>
+      <td class="mem-act">${(a.review === 'new' || a.reseller === 'pending') && A().can('invoices.edit') ? `<button class="btn sm" data-rv="${esc(a.id)}" data-as="customer">✓ Customer</button><button class="btn sm" data-rv="${esc(a.id)}" data-as="reseller">✓ Reseller</button>` : ''}<button class="btn ghost sm" data-open="${esc(a.id)}">View</button></td></tr>`; }).join('')}</tbody></table>${rows.length > 500 ? '<p class="hint">Showing the first 500.</p>' : ''}`
       : `<div class="empty">${all.length ? 'No members match these filters.' : 'No one has created a website account yet.'}</div>`;
     c.querySelectorAll('tr[data-open]').forEach(tr => tr.onclick = () => detail(all.find(a => a.id === tr.dataset.open), () => members(params)));
+    // new accounts (Dec 2026): a short banner, and one click to mark each one as a regular customer or an approved reseller
+    const nw = all.filter(a => a.review === 'new').length;
+    $('[data-new]').innerHTML = nw ? `<div class="card" style="margin:10px 0;border-left:4px solid var(--accent,#d71f3a);display:flex;gap:12px;align-items:center;flex-wrap:wrap"><b>${nw} new website account${nw === 1 ? '' : 's'} to check</b><span class="hint">Mark each one as a regular customer, or approve it as a reseller (they get an email, 10 % off and the trade shop). Reseller applications with phone, website and call notes are under Customer login & accounts.</span>${fl !== 'new' ? '<button class="btn sm" data-shownew>Show them</button>' : ''}</div>` : '';
+    $('[data-shownew]')?.addEventListener('click', () => { $('[data-f]').value = 'new'; draw(); });
+    c.querySelectorAll('[data-rv]').forEach(b => b.onclick = e => { e.stopPropagation();
+      const a = all.find(x => x.id === b.dataset.rv), res = b.dataset.as === 'reseller';
+      A().confirmBox(res ? 'Approve as reseller?' : 'Mark as regular customer?', res ? `${a.name || a.email} gets reseller prices (10 % off), the trade shop, and an email saying the account is approved.` : `${a.name || a.email} stays a regular customer.${a.reseller === 'pending' ? ' Their reseller application is declined (no email is sent).' : ''}`, async () => {
+        b.disabled = true; b.textContent = '…';
+        try { await A().api('/customer-accounts/review', { id: a.id, as: b.dataset.as }); a.review = 'checked'; if (res) a.reseller = 'approved'; else if (a.reseller === 'pending') a.reseller = 'rejected'; A().toast(res ? 'Approved as reseller' : 'Marked as customer'); draw(); } catch (er) { A().toast(er.message); draw(); } });
+    });
   };
   const ac = c.closest('main')?.querySelector('[data-actions]') || document.querySelector('[data-actions]');
   if (ac) { ac.innerHTML = '<button class="btn ghost sm" data-exp>⬇ Export CSV</button>'; ac.querySelector('[data-exp]').onclick = () => A().downloadCSV('website-members.csv', [['Name', 'Email', 'Phone', 'Company', 'Address', 'Sign-in', 'Email confirmed', 'Status', 'Orders', 'Designs', 'Joined', 'Last sign-in'], ...rows.map(a => [a.name, a.email, a.phone, a.company, addrText(a.address), (a.methods || []).join(' / '), a.verified ? 'yes' : 'no', a.status, a.orders || 0, a.designs.length, day(a.createdAt), day(a.lastLogin)])]); }
   c.querySelectorAll('[data-q],[data-by],[data-range],[data-from],[data-to],[data-m],[data-f]').forEach(el => { el.oninput = draw; el.onchange = draw; });
+  if (params?.get('f')) { const sel = $('[data-f]'); if ([...sel.options].some(o => o.value === params.get('f'))) sel.value = params.get('f'); }
   draw();
 }
 const ORDER_ST = { new: 'New', artwork_check: 'Artwork check', in_production: 'In production', ready: 'Ready', completed: 'Completed', cancelled: 'Cancelled' };
@@ -151,9 +181,15 @@ async function detail(a, reload) {
   const P = {
     overview: `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:14px">${card(orders.length, 'Online orders', 'orders')}${card(designs.length, 'Designs', 'designs')}${card(reqs.length, 'Quote / booking requests', 'requests')}${card(invs.length + quotes.length, 'Invoices & quotes', 'billing')}${card(M(spent), 'Paid so far', 'billing')}${card(owing ? `<span class="warn-t">${M(owing)}</span>` : '—', 'Balance owing', 'billing')}</div>
       <table class="table"><tbody>
+      ${A().can('invoices.edit') ? row('Manage', `<button class="btn sm" data-edit-acc>✎ Edit details</button>${A().can('members.manage') ? ' <button class="btn danger sm" data-del-acc>Delete account</button>' : ''}`) : ''}
       ${row('Email', `<a href="mailto:${esc(ac.email)}">${esc(ac.email)}</a> ${ac.verified ? '<span class="pill confirmed">Confirmed</span>' : '<span class="pill">Not confirmed</span>'}`)}
       ${row('Phone', ac.phone ? `<a href="tel:${esc(ac.phone)}">${esc(ac.phone)}</a>` : '—')}${row('Company', esc(ac.company) || '—')}${row('Address', esc(addrText(ac.address)) || '—')}
       ${row('Sign-in', pills(ac.methods))}${row('Joined', F(ac.createdAt))}${row('Last sign-in', ac.lastLogin ? F(ac.lastLogin) + (ac.lastMethod ? ' · ' + esc(METHOD[ac.lastMethod] || ac.lastMethod) : '') : '—')}${row('Profile updated', F(ac.updatedAt))}
+      ${(() => { const [tl, tc] = TYPE(ac); const i = ac.resellerInfo || {}; memCss();
+        return row('Account type', `<span class="mem-ty ${tc}">${esc(tl)}</span>${A().can('invoices.edit') ? ` <span style="margin-left:8px">${ac.reseller !== 'approved' ? `<button class="btn sm" data-dt="reseller">✓ Make reseller</button>` : `<button class="btn ghost sm" data-dt="remove">Remove reseller</button>`}${ac.review === 'new' || ac.reseller === 'pending' ? ` <button class="btn ghost sm" data-dt="customer">✓ Customer</button>` : ''}</span>` : ''}`)
+          + (ac.reseller === 'approved' ? row('Reseller discount', `<input class="input" type="number" min="0" max="60" step="0.5" data-rpct value="${i.pct ?? ''}" placeholder="general rules" style="width:130px;display:inline-block"${A().can('invoices.edit') ? '' : ' disabled'}> % ${A().can('invoices.edit') ? '<button class="btn ghost sm" data-rpct-save>Save</button>' : ''}<small>Empty = the general reseller discounts (Customer login & accounts → Reseller discounts). A number here is this reseller’s own deal; they get it whenever it is higher than the product / category %.</small>`) : '')
+          + (i.company || i.phone ? row('Reseller application', `<b>${esc(i.company || '')}</b>${i.phone ? ` · <a href="tel:${esc(String(i.phone).replace(/[^\d+]/g, ''))}">${esc(i.phone)}</a>` : ''}${i.website ? ` · <a href="${esc(i.website)}" target="_blank" rel="noopener noreferrer">${esc(i.website.replace(/^https?:\/\//, ''))}</a>` : ''}
+            <small>${i.freeEmail ? 'Personal email (Gmail etc.)' : 'Company email'}${i.domainMatch ? ' · email matches website' : ''}${i.businessNumber ? ' · BN/HST ' + esc(i.businessNumber) : ''}${i.appliedAt ? ' · applied ' + F(i.appliedAt) : ''}</small>${i.note ? `<small>“${esc(i.note)}”</small>` : ''}${i.adminNote ? `<small>Call note: ${esc(i.adminNote)} — ${esc(i.adminNoteBy || '')}</small>` : ''}`) : ''); })()}
       ${row('Status', ac.status === 'active' ? '<span class="pill confirmed">Active</span>' : '<span class="pill cancelled">Disabled</span>')}
       ${row('Customers', d.customers.length ? d.customers.map(c => `<div><b>${esc(c.name)}</b>${c.company ? ' · ' + esc(c.company) : ''} <a href="#/customers?q=${encodeURIComponent(ac.email)}">Open in Customers →</a>${c.address ? `<small>${esc(c.address)}</small>` : ''}${c.notes ? `<small>Notes: ${esc(c.notes)}</small>` : ''}</div>`).join('') : 'Not in Customers yet')}
       </tbody></table>`,
@@ -180,7 +216,44 @@ async function detail(a, reload) {
       ${!d.customers.length && A().can('invoices.edit') ? '<button class="btn" data-addc>Add to Customers</button>' : ''}
       ${A().can('members.manage') ? `<button class="btn ghost" data-st>${ac.status === 'active' ? 'Disable account' : 'Enable account'}</button>` : ''}
       <button class="btn ghost" data-close>Close</button></div>`;
-  const show = k => { m.querySelector('[data-pane]').innerHTML = P[k]; m.querySelectorAll('[data-tab]').forEach(b => { const on = b.dataset.tab === k; b.classList.toggle('ghost', !on); }); m.querySelectorAll('[data-pane] [data-go]').forEach(b => b.onclick = () => show(b.dataset.go)); bindStudio(m); };
+  const show = k => { m.querySelector('[data-pane]').innerHTML = P[k]; m.querySelectorAll('[data-tab]').forEach(b => { const on = b.dataset.tab === k; b.classList.toggle('ghost', !on); }); m.querySelectorAll('[data-pane] [data-go]').forEach(b => b.onclick = () => show(b.dataset.go)); bindStudio(m);
+    // edit name / phone / company / address, or delete the account (orders and invoices are kept)
+    const ed = m.querySelector('[data-edit-acc]');
+    if (ed) ed.onclick = () => {
+      const ad = ac.address || {}, PROV = ['ON', 'QC', 'BC', 'AB', 'MB', 'NB', 'NL', 'NS', 'NT', 'NU', 'PE', 'SK', 'YT'];
+      const f = (k, l, v, w = '') => `<label class="field" style="${w}"><span>${l}</span><input class="input" name="${k}" value="${esc(v || '')}"></label>`;
+      m.querySelector('[data-pane]').innerHTML = `<form data-accf class="card" style="padding:16px"><h3 style="margin:0 0 10px">Edit ${esc(ac.name || ac.email)}</h3><div data-accmsg></div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:4px 14px">${f('name', 'Name', ac.name)}${f('phone', 'Phone', ac.phone)}${f('company', 'Company', ac.company)}
+        ${f('street1', 'Street address', ad.street1)}${f('street2', 'Unit / suite', ad.street2)}${f('city', 'City', ad.city)}
+        <label class="field"><span>Province</span><select class="input" name="state">${PROV.map(x => `<option${(ad.state || 'ON') === x ? ' selected' : ''}>${x}</option>`).join('')}</select></label>${f('zip', 'Postal code', ad.zip)}</div>
+        <p class="hint">Email: ${esc(ac.email)} — the email is the sign-in, so the customer changes it themselves.</p>
+        <div class="shop-acts"><button class="btn" type="submit">Save</button> <button class="btn ghost" type="button" data-acc-cancel>Cancel</button></div></form>`;
+      const fm = m.querySelector('[data-accf]');
+      fm.querySelector('[data-acc-cancel]').onclick = () => show('overview');
+      fm.onsubmit = async e => { e.preventDefault(); const v = Object.fromEntries(new FormData(fm)); const bt = fm.querySelector('[type=submit]'); bt.disabled = true;
+        try { await A().api('/customer-accounts/update', { id: ac.id, name: v.name, phone: v.phone, company: v.company, address: { street1: v.street1, street2: v.street2, city: v.city, state: v.state, zip: v.zip } });
+          A().toast('Saved'); m.querySelector('[data-close]')?.click(); if (reload) reload(); }
+        catch (er) { fm.querySelector('[data-accmsg]').innerHTML = `<div class="err">${esc(er.message)}</div>`; bt.disabled = false; } };
+    };
+    const dl = m.querySelector('[data-del-acc]');
+    if (dl) dl.onclick = () => {
+      const typed = prompt(`Delete the website account of ${ac.name || ac.email}?\n\nTheir login, saved designs and cart are removed for good. Orders, invoices and agreements are kept.\n\nType DELETE to confirm:`);
+      if (typed === null) return;
+      if (typed.trim().toUpperCase() !== 'DELETE') { A().toast('Not deleted — type DELETE to confirm'); return; }
+      (async () => { dl.disabled = true; try { await A().api('/customer-accounts/delete', { id: ac.id, confirm: 'DELETE' }); A().toast('Account deleted'); m.querySelector('[data-close]')?.click(); if (reload) reload(); } catch (er) { A().toast(er.message); dl.disabled = false; } })();
+    };
+    const rp = m.querySelector('[data-rpct-save]');
+    if (rp) rp.onclick = async () => { const v = m.querySelector('[data-rpct]').value; rp.disabled = true;
+      try { const r = await A().api('/customer-accounts/reseller', { id: ac.id, status: 'approved', pct: v === '' ? null : v }); (ac.resellerInfo = ac.resellerInfo || {}).pct = r.pct; A().toast(r.pct == null ? 'Uses the general reseller discounts' : `Saved: ${r.pct} % for this reseller`); } catch (er) { A().toast(er.message); } finally { rp.disabled = false; } };
+    m.querySelectorAll('[data-dt]').forEach(b => b.onclick = async () => { // account type from the member's page
+      const k = b.dataset.dt; b.disabled = true; b.textContent = '…';
+      try {
+        if (k === 'remove') await A().api('/customer-accounts/reseller', { id: ac.id, status: '' });
+        else await A().api('/customer-accounts/review', { id: ac.id, as: k });
+        A().toast(k === 'reseller' ? 'Approved as reseller — email sent' : k === 'customer' ? 'Marked as customer' : 'Reseller access removed');
+        m.querySelector('[data-close]')?.click(); if (reload) reload();
+      } catch (er) { A().toast(er.message); b.disabled = false; }
+    }); };
   m.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => show(b.dataset.tab));
   show('overview');
   const ad = m.querySelector('[data-addc]');

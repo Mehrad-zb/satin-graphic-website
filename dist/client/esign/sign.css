@@ -101,3 +101,9 @@ label.f{display:block;font-weight:600;font-size:13.5px;margin:12px 0 4px}
 .page.addm{background:#fff}.addin{position:absolute;inset:6% 8%;font-size:clamp(9px,1.6vw,14px);color:#1d2330;overflow:hidden}
 .addin>b{display:block;font-size:1.35em;margin-bottom:1em}.addin h4{margin:1em 0 .3em;font-size:1.05em;border-top:1px solid var(--line);padding-top:.6em}
 .addin dl{display:grid;grid-template-columns:38% 1fr;gap:.15em .8em;margin:0}.addin dt{color:var(--mut);font-weight:600}.addin dd{margin:0}
+/* optional details that are still empty: pointed out, never blocking */
+.input.ask{background:#fffbea;border-color:#f3d27a}
+label.f .askn{display:none;margin-top:3px;font-size:12px;font-weight:500;color:#9a6700}
+label.f .input.ask+.askn{display:block}
+.fld.me.ask:not(.done){background:#fff3c4;outline:1.5px dashed #e0a800}
+.asknote{margin:8px 0 0;padding:8px 12px;border-radius:8px;background:#fffbea;border:1px solid #f3d27a;color:#6b4a00;font-size:14px}

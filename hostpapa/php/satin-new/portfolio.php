@@ -128,13 +128,24 @@ function pf_urls(): array {
 }
 
 /* ---------------- dynamic project page ---------------- */
+/** Dec 2026 changes (new upload pipeline, old-address redirects): on the staging host (new.satingraphic.ca) until approved, then everywhere (cfg('pf_upload_v2')). */
+function pf_v2(): bool { return true; /* approved for the live site Dec 15 2026 */ return (bool)cfg('pf_upload_v2', false) || (bool)preg_match('/^new\.satingraphic\.ca(:\d+)?$/i', (string)($_SERVER['HTTP_HOST'] ?? '')); }
+/** New address of a published admin project that used to live at $slug (kept in its data.oldSlugs when the address was changed), or ''. */
+function pf_moved_slug(string $slug, ?string $exceptId = null): string {
+    try { foreach (pf_rows() as $r) if ($r['kind'] === 'custom' && ($exceptId === null ? $r['status'] === 'published' : $r['id'] !== $exceptId) && in_array($slug, (array)($r['data']['oldSlugs'] ?? []), true)) return (string)$r['slug']; } catch (Throwable $e) { }
+    return '';
+}
 function pf_h(string $s): string { return htmlspecialchars($s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); }
 /** Serves /satin/[lang/]portfolio/projects/<slug>/ for an admin-made project. Returns false when there is no such project. */
 function pf_page(string $path): bool {
     if (!preg_match('#^/satin(?:/(fa|fr|es))?/portfolio/projects/([a-z0-9-]{1,120})/?$#', $path, $m)) return false;
     $lang = $m[1] ?? ''; $slug = $m[2];
     try { $p = null; foreach (pf_all() as $x) if ($x['slug'] === $slug && (!empty($x['custom']) || !empty($x['photosEdited']))) { $p = $x + ['description' => '', 'client' => '', 'industry' => '', 'model' => '', 'vehicle' => '', 'tags' => [], 'services' => [], 'finishes' => []]; break; } } catch (Throwable $e) { return false; }
-    if (!$p) return false;
+    if (!$p) { // a project whose web address was changed in the admin: its old address moves to the new one
+        $to = pf_v2() ? pf_moved_slug($slug) : '';
+        if ($to !== '') { header('Location: /satin' . ($lang ? '/' . $lang : '') . '/portfolio/projects/' . $to . '/', true, 301); header('Cache-Control: no-cache'); return true; }
+        return false;
+    }
     $root = pf_docroot(); $tplFile = $root . '/satin' . ($lang ? '/' . $lang : '') . '/portfolio/index.html';
     if (!is_file($tplFile)) $tplFile = $root . '/satin/portfolio/index.html';
     $html = (string)@file_get_contents($tplFile);
@@ -147,6 +158,7 @@ function pf_page(string $path): bool {
     $desc = $p['description'] !== '' ? mb_substr(preg_replace('/\s+/', ' ', $p['description']), 0, 300)
         : $p['title'] . ' — ' . ($svc ?: 'project') . ' by Satin Auto Wrap / Satin Graphic in Vaughan, Ontario.' . ($p['model'] ? ' ' . $p['model'] . '.' : '');
     $cover = $p['cover'] ?? ($p['images'][0] ?? null); $img = $cover ? $host . $cover['src'] : '';
+    $photos = array_values(array_filter($p['images'], fn($i) => !$cover || (string)($i['src'] ?? '') !== (string)($cover['src'] ?? ''))); // project photos without the cover
     // head: title, description, canonical, Open Graph / Twitter
     $html = preg_replace('#<title>.*?</title>#s', '<title>' . pf_h($title) . '</title>', $html, 1);
     $set = function (string $re, string $val) use (&$html) { $html = preg_replace_callback($re, fn($mm) => $mm[1] . pf_h($val) . $mm[2], $html, 1); };
@@ -175,9 +187,10 @@ function pf_page(string $path): bool {
     $dl = [['Vehicle', trim($p['vehicle'] . ($p['model'] ? ' · ' . $p['model'] : ''))], ['Services', $svc], ['Finish', implode(', ', array_map(fn($f) => PF_FINISHES[$f], $p['finishes']))], ['Industry', $p['industry']], ['Client', $p['client']], ['Photos', (string)count($p['images'])]];
     $main = '<div class="page-enter"><section class="portfolio-project-hero"><div class="wrap"><nav class="portfolio-crumbs" aria-label="Breadcrumb"><a href="' . $base . '/">Satin Graphic</a><span>/</span><a href="' . $base . '/portfolio/">Our work</a><span>/</span><span>' . pf_h($p['title']) . '</span></nav>'
         . '<div class="portfolio-project-top"><div><span class="eyebrow">' . pf_h(PF_SERVICES[$p['services'][0] ?? ''] ?? 'Our work') . '</span><h1>' . pf_h($p['title']) . '</h1><p>' . pf_h($desc) . '</p><div class="portfolio-tags">' . implode('', array_map(fn($t) => '<span>' . pf_h($t) . '</span>', $p['tags'])) . '</div></div><a class="btn" href="' . $base . '/contact/">Discuss a similar project</a></div>'
-        . ($cover ? '<figure><img src="' . pf_h($cover['src']) . '" alt="' . pf_h($cover['alt'] ?? $p['title']) . '" width="' . (int)($cover['width'] ?? 0) . '" height="' . (int)($cover['height'] ?? 0) . '" fetchpriority="high"></figure>' : '') . '</div></section>'
+        
+        /* Dec 2026: the cover is not shown on the project page (it is used for the portfolio card only) */  . '</div></section>'
         . '<section class="portfolio-project-details"><div class="wrap"><h2>Project details</h2><dl>' . implode('', array_map(fn($r) => $r[1] !== '' ? '<div><dt>' . $r[0] . '</dt><dd>' . pf_h($r[1]) . '</dd></div>' : '', $dl)) . '</dl>'
-        . '<div class="portfolio-project-photos">' . implode('', array_map(fn($i, $n) => '<figure><a href="' . pf_h($i['src']) . '" target="_blank" rel="noopener"><img src="' . pf_h($i['src']) . '" alt="' . pf_h($i['alt'] ?? '') . '" width="' . (int)($i['width'] ?? 0) . '" height="' . (int)($i['height'] ?? 0) . '" loading="lazy"></a><figcaption>Photo ' . ($n + 1) . ' · ' . pf_h($p['title']) . '</figcaption></figure>', $p['images'], array_keys($p['images']))) . '</div>'
+        . '<div class="portfolio-project-photos">' . implode('', array_map(fn($i, $n) => '<figure><img src="' . pf_h($i['src']) . '" alt="' . pf_h($i['alt'] ?? '') . '" width="' . (int)($i['width'] ?? 0) . '" height="' . (int)($i['height'] ?? 0) . '" loading="lazy" draggable="false"><figcaption>Photo ' . ($n + 1) . ' · ' . pf_h($p['title']) . '</figcaption></figure>', $photos, array_keys($photos))) . '</div>'
         . '<a href="' . $base . '/portfolio/" class="btn ghost">Back to all work</a></div></section></div>';
     $html = preg_replace_callback('#(<main\b[^>]*>).*?(</main>)#s', fn($mm) => $mm[1] . $main . $mm[2], $html, 1);
     http_response_code(200);
@@ -187,17 +200,160 @@ function pf_page(string $path): bool {
     return true;
 }
 
-/* ---------------- images ---------------- */
-function pf_save_webp($im, int $w, int $h, int $max, string $file, int $q): array {
+/* ---------------- images ----------------
+   Upload pipeline (Dec 2026): admins upload photos in their original format (iPhone HEIC/HEIF, JPG, PNG, WebP, AVIF, TIFF, BMP, GIF).
+   The real format is read from the file's first bytes (never from its name or the browser's type), the picture is decoded on the server
+   (ImageMagick for HEIC/HEIF/AVIF/TIFF and for colour profiles, GD otherwise), turned upright (EXIF orientation), converted to sRGB,
+   stripped of all metadata (GPS, camera data) and saved as WebP: a large version (long edge up to PF_MAX px) and a card thumbnail.
+   Transparent PNG/WebP keep their transparency. Animated GIF/WebP: the first frame is used (the reply says so). Nothing is upscaled. */
+const PF_MAX = 2000;          // long edge of the gallery photo, px
+const PF_THUMB = 640;         // long edge of the card thumbnail, px
+const PF_Q = 84;              // WebP quality of the gallery photo
+const PF_THUMB_Q = 80;        // WebP quality of the thumbnail
+const PF_MAX_BYTES = 40 * 1024 * 1024;   // per uploaded file
+const PF_MAX_PIXELS = 60000000;          // 60 megapixels (decompression-bomb guard)
+const PF_MAX_SIDE = 16000;
+
+function pf_save_webp($im, int $w, int $h, int $max, string $file, int $q, bool $alpha = false): array {
     $sc = min(1, $max / max($w, $h)); $nw = max(1, (int)round($w * $sc)); $nh = max(1, (int)round($h * $sc));
     $dst = imagecreatetruecolor($nw, $nh);
-    imagefill($dst, 0, 0, imagecolorallocate($dst, 255, 255, 255)); // photos: flatten any transparency on white
+    if ($alpha) { imagealphablending($dst, false); imagesavealpha($dst, true); imagefill($dst, 0, 0, imagecolorallocatealpha($dst, 255, 255, 255, 127)); }
+    else imagefill($dst, 0, 0, imagecolorallocate($dst, 255, 255, 255)); // photos without transparency: any stray alpha goes on white
     imagecopyresampled($dst, $im, 0, 0, 0, 0, $nw, $nh, $w, $h);
     $ok = imagewebp($dst, $file, $q); imagedestroy($dst);
     if (!$ok) json_out(['error' => 'Could not save the image.'], 500);
     return [$nw, $nh];
 }
+
+/** Real format of a file from its first bytes: jpeg, png, gif, webp, bmp, tiff, heic, avif, or '' (not a supported picture). */
+function pf_sniff(string $file): string {
+    $b = (string)@file_get_contents($file, false, null, 0, 64);
+    if (strlen($b) < 12) return '';
+    if (substr($b, 0, 3) === "\xFF\xD8\xFF") return 'jpeg';
+    if (substr($b, 0, 8) === "\x89PNG\r\n\x1A\n") return 'png';
+    if (substr($b, 0, 6) === 'GIF87a' || substr($b, 0, 6) === 'GIF89a') return 'gif';
+    if (substr($b, 0, 4) === 'RIFF' && substr($b, 8, 4) === 'WEBP') return 'webp';
+    if (substr($b, 0, 2) === 'BM') return 'bmp';
+    if (substr($b, 0, 4) === "II*\x00" || substr($b, 0, 4) === "MM\x00*") return 'tiff';
+    if (substr($b, 4, 4) === 'ftyp') { // ISO media: HEIC/HEIF (iPhone) or AVIF, told apart by the major and compatible brands
+        $len = max(16, min(64, unpack('N', substr($b, 0, 4))[1])); $brands = [];
+        for ($i = 8; $i + 4 <= $len && $i + 4 <= strlen($b); $i += 4) if ($i !== 12) $brands[] = substr($b, $i, 4);
+        if (array_intersect($brands, ['avif', 'avis'])) return 'avif';
+        if (array_intersect($brands, ['heic', 'heix', 'hevc', 'hevx', 'heim', 'heis', 'hevm', 'hevs', 'mif1', 'msf1'])) return 'heic';
+    }
+    return '';
+}
+
+/** Turns an Imagick picture upright from its EXIF orientation (works on every imagick extension version). */
+function pf_orient(Imagick $im): void {
+    $o = $im->getImageOrientation();
+    if ($o <= 1) return;
+    $bg = new ImagickPixel('none');
+    switch ($o) {
+        case 2: $im->flopImage(); break;
+        case 3: $im->rotateImage($bg, 180); break;
+        case 4: $im->flipImage(); break;
+        case 5: $im->transposeImage(); break;
+        case 6: $im->rotateImage($bg, 90); break;
+        case 7: $im->transverseImage(); break;
+        case 8: $im->rotateImage($bg, 270); break;
+    }
+    $im->setImageOrientation(Imagick::ORIENTATION_TOPLEFT);
+}
+/** Decodes an uploaded picture into an upright sRGB GD image: [gd image, width, height, has transparency, note]. Errors go to the admin as text. */
+function pf_decode(string $file, string $kind): array {
+    $note = '';
+    if (class_exists('Imagick')) {
+        try {
+            Imagick::setResourceLimit(Imagick::RESOURCETYPE_MEMORY, 256 * 1024 * 1024);
+            Imagick::setResourceLimit(Imagick::RESOURCETYPE_MAP, 512 * 1024 * 1024);
+            Imagick::setResourceLimit(Imagick::RESOURCETYPE_AREA, PF_MAX_PIXELS);
+            Imagick::setResourceLimit(Imagick::RESOURCETYPE_WIDTH, PF_MAX_SIDE);
+            Imagick::setResourceLimit(Imagick::RESOURCETYPE_HEIGHT, PF_MAX_SIDE);
+            if (defined('Imagick::RESOURCETYPE_TIME')) Imagick::setResourceLimit(Imagick::RESOURCETYPE_TIME, 25);
+            $fmt = ['jpeg' => 'JPEG', 'png' => 'PNG', 'gif' => 'GIF', 'webp' => 'WEBP', 'bmp' => 'BMP', 'tiff' => 'TIFF', 'heic' => 'HEIC', 'avif' => 'AVIF'][$kind];
+            $im = new Imagick();
+            $im->pingImage($fmt . ':' . $file);
+            $frames = $im->getNumberImages(); $w = $im->getImageWidth(); $h = $im->getImageHeight(); $im->clear();
+            if ($w < 1 || $h < 1 || $w > PF_MAX_SIDE || $h > PF_MAX_SIDE || $w * $h > PF_MAX_PIXELS) throw new RuntimeException('size');
+            $im = new Imagick();
+            $im->readImage($fmt . ':' . $file . '[0]');   // first frame / primary image only
+            if ($frames > 1 && in_array($kind, ['gif', 'webp'], true)) $note = 'Animated image: the first frame is used as a still photo.';
+            pf_orient($im);
+            // colour: convert embedded profiles (iPhone Display P3, Adobe RGB, CMYK) to sRGB so wrap colours stay accurate on the web
+            $icc = __DIR__ . '/data/srgb.icc';
+            $profiles = $im->getImageProfiles('icc', false);
+            if ($im->getImageColorspace() === Imagick::COLORSPACE_CMYK && !$profiles) $im->transformImageColorspace(Imagick::COLORSPACE_SRGB);
+            elseif ($profiles && is_file($icc)) { try { $im->profileImage('icc', (string)file_get_contents($icc)); } catch (Throwable $e) { $im->transformImageColorspace(Imagick::COLORSPACE_SRGB); } }
+            elseif ($im->getImageColorspace() !== Imagick::COLORSPACE_SRGB) $im->transformImageColorspace(Imagick::COLORSPACE_SRGB);
+            $alpha = (bool)$im->getImageAlphaChannel() && in_array($kind, ['png', 'webp', 'gif', 'tiff', 'avif', 'heic'], true);
+            if ($alpha) { // only keep transparency when the picture really has see-through pixels
+                $a = clone $im; $a->separateImageChannel(Imagick::CHANNEL_ALPHA); $alpha = $a->getImageChannelRange(Imagick::CHANNEL_DEFAULT)['minima'] < 65000; $a->clear();
+            }
+            if (!$alpha && $im->getImageAlphaChannel()) { $im->setImageBackgroundColor('white'); $im = $im->mergeImageLayers(Imagick::LAYERMETHOD_FLATTEN); }
+            $im->stripImage();                        // GPS, camera and other private metadata never reach the website
+            $im->setImageDepth(8);
+            $im->setImageFormat('png'); $im->setOption('png:compression-level', '1');
+            $blob = $im->getImageBlob(); $w = $im->getImageWidth(); $h = $im->getImageHeight(); $im->clear();
+            $gd = @imagecreatefromstring($blob); unset($blob);
+            if (!$gd) throw new RuntimeException('gd');
+            if ($alpha) { imagealphablending($gd, false); imagesavealpha($gd, true); }
+            return [$gd, $w, $h, $alpha, $note];
+        } catch (RuntimeException $e) {
+            if ($e->getMessage() === 'size') json_out(['error' => 'This photo is too large (over 60 megapixels or 16000 px). Export it smaller and try again.'], 400);
+            if ($kind === 'heic' || $kind === 'avif' || $kind === 'tiff') json_out(['error' => 'This ' . strtoupper($kind) . ' photo could not be read. It may be damaged; try exporting it again from the phone or camera.'], 400);
+        } catch (Throwable $e) {
+            if ($kind === 'heic' || $kind === 'avif' || $kind === 'tiff') json_out(['error' => 'This ' . strtoupper($kind) . ' photo could not be read. It may be damaged; try exporting it again from the phone or camera.'], 400);
+        }
+    } elseif (in_array($kind, ['heic', 'avif', 'tiff'], true)) {
+        json_out(['error' => 'The server cannot read ' . strtoupper($kind) . ' photos right now. Upload a JPG instead.'], 400);
+    }
+    // GD (no ImageMagick, or it could not read a common format)
+    $info = @getimagesize($file);
+    if (!$info) json_out(['error' => 'This photo could not be read. It may be damaged.'], 400);
+    [$w, $h] = $info;
+    if ($w * $h > PF_MAX_PIXELS || $w > PF_MAX_SIDE || $h > PF_MAX_SIDE) json_out(['error' => 'This photo is too large (over 60 megapixels or 16000 px). Export it smaller and try again.'], 400);
+    $gd = $kind === 'jpeg' ? @imagecreatefromjpeg($file) : ($kind === 'png' ? @imagecreatefrompng($file) : ($kind === 'webp' ? @imagecreatefromwebp($file)
+        : ($kind === 'gif' ? @imagecreatefromgif($file) : ($kind === 'bmp' && function_exists('imagecreatefrombmp') ? @imagecreatefrombmp($file) : false))));
+    if (!$gd) json_out(['error' => 'This photo could not be read. It may be damaged.'], 400);
+    if ($kind === 'jpeg' && function_exists('exif_read_data')) {
+        $o = (int)(@exif_read_data($file)['Orientation'] ?? 1);
+        $deg = [3 => 180, 6 => -90, 8 => 90][$o] ?? 0;
+        if ($deg) { $r = imagerotate($gd, $deg, 0); if ($r) { imagedestroy($gd); $gd = $r; [$w, $h] = [imagesx($gd), imagesy($gd)]; } }
+    }
+    $alpha = in_array($kind, ['png', 'webp', 'gif'], true);
+    if ($alpha) { imagealphablending($gd, false); imagesavealpha($gd, true); }
+    return [$gd, $w, $h, $alpha, $note];
+}
+
 function pf_upload(array $u): void {
+    if (rate_limited('pf-upload:' . $u['id'], 300, 3600)) json_out(['error' => 'Too many uploads. Try again later.'], 429);
+    note_attempt('pf-upload:' . $u['id']);
+    $f = $_FILES['file'] ?? null;
+    if (!$f || !is_array($f) || is_array($f['error'] ?? null) || ($f['error'] ?? 1) !== UPLOAD_ERR_OK || !is_uploaded_file((string)$f['tmp_name']))
+        json_out(['error' => 'Upload failed. The photo may be larger than the server accepts (' . ini_get('upload_max_filesize') . ').'], 400);
+    if ((int)$f['size'] > PF_MAX_BYTES) json_out(['error' => 'Photos must be under 40 MB.'], 400);
+    $kind = pf_sniff((string)$f['tmp_name']);
+    if ($kind === '') json_out(['error' => 'This file is not a supported photo. Use HEIC, JPG, PNG, WebP, AVIF, TIFF, BMP or GIF.'], 400);
+    if (!function_exists('imagewebp')) json_out(['error' => 'The server cannot convert images (GD with WebP is missing).'], 500);
+    @ini_set('memory_limit', '768M'); @set_time_limit(60);
+    [$im, $w, $h, $alpha, $note] = pf_decode((string)$f['tmp_name'], $kind);
+    if ($w < 200 || $h < 200) { imagedestroy($im); json_out(['error' => 'This photo is too small (under 200 px). Use the original photo.'], 400); }
+    $sub = PF_IMG_DIR . '/' . gmdate('Y-m'); $dir = pf_docroot() . $sub;
+    if (!is_dir($dir) && !@mkdir($dir, 0755, true)) json_out(['error' => 'Could not save the photo.'], 500);
+    $name = (pf_slugify(pathinfo((string)$f['name'], PATHINFO_FILENAME)) ?: 'photo');
+    $name = substr($name, 0, 40) . '-' . bin2hex(random_bytes(5));
+    try {
+        [$fw, $fh] = pf_save_webp($im, $w, $h, PF_MAX, "$dir/$name.webp", PF_Q, $alpha);
+        pf_save_webp($im, $w, $h, PF_THUMB, "$dir/$name-thumb.webp", PF_THUMB_Q, $alpha);
+    } finally { imagedestroy($im); }
+    if (!is_file("$dir/$name.webp") || !is_file("$dir/$name-thumb.webp")) { @unlink("$dir/$name.webp"); @unlink("$dir/$name-thumb.webp"); json_out(['error' => 'Could not save the photo.'], 500); }
+    json_out(['image' => ['src' => "$sub/$name.webp", 'thumb' => "$sub/$name-thumb.webp", 'width' => $fw, 'height' => $fh, 'alt' => ''],
+        'from' => $kind, 'bytes' => filesize("$dir/$name.webp"), 'note' => $note]);
+}
+
+/** Previous upload (JPG/PNG/WebP only): still used on the live host until the new pipeline is approved. */
+function pf_upload_v1(array $u): void {
     if (rate_limited('pf-upload:' . $u['id'], 300, 3600)) json_out(['error' => 'Too many uploads. Try again later.'], 429);
     note_attempt('pf-upload:' . $u['id']);
     $f = $_FILES['file'] ?? null;
@@ -261,7 +417,7 @@ function pf_admin_route(string $r, string $method): void {
         json_out(['projects' => pf_all(true), 'taxonomy' => ['services' => PF_SERVICES, 'vehicles' => PF_VEHICLES, 'finishes' => PF_FINISHES],
             'industries' => array_values(array_unique(array_filter(array_column(pf_static(), 'industry')))), 'canPublish' => in_array('site.publish', $u['permissions'], true)]);
     }
-    if ($r === '/portfolio/upload' && $method === 'POST') { $u = require_user('site.edit'); pf_upload($u); }
+    if ($r === '/portfolio/upload' && $method === 'POST') { $u = require_user('site.edit'); if (pf_v2()) pf_upload($u); pf_upload_v1($u); }
     if ($r === '/portfolio/save' && $method === 'POST') {
         $u = require_user('site.edit'); $v = body_json(200000); $pdo = pf_db(); $now = now_iso();
         $canPublish = in_array('site.publish', $u['permissions'], true);
@@ -305,8 +461,14 @@ function pf_admin_route(string $r, string $method): void {
         foreach ($d['images'] as $k => &$im) if ($im['alt'] === '') $im['alt'] = $title . ' — photo ' . ($k + 1); unset($im);
         // URL: /satin/portfolio/projects/<slug>/ — unique among shipped and admin projects
         $want = pf_slugify((string)($v['slug'] ?? '')) ?: ($old['slug'] ?? '') ?: pf_slugify($title . ($d['make'] ? ' ' . $d['make'] . ' ' . $d['model'] : '')) ?: 'project';
-        $taken = function (string $s) use ($pdo, $static, $id) { if (isset($static[$s]) || is_dir(pf_docroot() . '/satin/portfolio/projects/' . $s) || in_array($s, ['commercial', 'colour-change'], true)) return true; $q = $pdo->prepare('SELECT id FROM portfolio_items WHERE slug = ?'); $q->execute([$s]); $r = $q->fetch(); return $r && $r['id'] !== $id; };
+        $taken = function (string $s) use ($pdo, $static, $id) { if (isset($static[$s]) || is_dir(pf_docroot() . '/satin/portfolio/projects/' . $s) || in_array($s, ['commercial', 'colour-change'], true)) return true; $q = $pdo->prepare('SELECT id FROM portfolio_items WHERE slug = ?'); $q->execute([$s]); $r = $q->fetch(); return ($r && $r['id'] !== $id) || (pf_v2() && pf_moved_slug($s, (string)$id) !== ''); };
         $slug = $want; for ($n = 2; $taken($slug); $n++) $slug = substr($want, 0, 74) . '-' . $n;
+        // a published project keeps working at its old address after a rename of the address (301 to the new one, see pf_page)
+        $prevData = $old ? (json_decode((string)$old['data'], true) ?: []) : [];
+        $oldSlugs = array_values(array_filter((array)($prevData['oldSlugs'] ?? []), 'is_string'));
+        if ($old && $old['status'] === 'published' && $old['slug'] !== $slug) $oldSlugs[] = (string)$old['slug'];
+        $oldSlugs = array_values(array_diff(array_unique($oldSlugs), [$slug]));
+        if ($oldSlugs && pf_v2()) $d['oldSlugs'] = array_slice($oldSlugs, -20);
         $j = json_encode($d, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         if ($old) {
             $pdo->prepare('UPDATE portfolio_items SET slug = ?, status = ?, data = ?, updated_at = ?, updated_by = ? WHERE id = ?')->execute([$slug, $status, $j, $now, $u['name'], $id]);

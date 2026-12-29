@@ -481,3 +481,12 @@ label.check{display:flex;gap:8px;align-items:flex-start;font-size:14px;margin:6p
 .ih-legend span::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#cfd5dc;margin-right:6px}
 .ih-legend .lg-p::before{background:#16794a}.ih-legend .lg-o::before{background:#5cc8de}
 @media(max-width:900px){.ih-steps,.ih-tiles{grid-template-columns:repeat(2,1fr)}.ih-open{display:none}}
+
+/* conversation as a chat (Nov 2026): customer on the left, our replies on the right, photos as thumbnails */
+.rq-sec .rq-reply{max-width:90%;border-radius:14px}
+.rq-sec .rq-reply.rq-in{margin-right:auto;background:#f3f4f6;border-color:#e5e7eb}
+.rq-sec .rq-reply.rq-out{margin-left:auto;background:#fff6f9;border-color:#f6d3e0}
+.rq-sec .rq-reply.rq-first{border-style:dashed}
+.rq-thumbs{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.rq-thumbs a{display:block;width:118px;height:118px;border-radius:10px;overflow:hidden;border:1px solid #e5e7eb;background:#fff}
+.rq-thumbs img{width:100%;height:100%;object-fit:cover;display:block}

@@ -236,7 +236,7 @@ const WRAP_MATERIALS = [["3M", 1]];
 
 /* ---------- Print shop ---------- */
 const OFFSET = [
-  { slug: "business-cards", photo: "pr-bc-1", name: "Business Cards", h: "Make the first introduction feel like you.", d: "Choose your style, finish and quantity.", from: "$26.00", fromQ: "100", list: "14–32 pt stock · Matte or gloss · 1–2 sides",
+  { slug: "business-cards", photo: "pr-bc-1", name: "Business Cards", h: "Make the first introduction feel like you.", d: "Choose your style, finish and quantity.", from: "$26.00", fromQ: "100", list: "14 pt matte or 16 pt soft touch · 1–2 sides",
     q: [500, 1000, 2500, 5000], p: [44.99, 64.99, 119, 189], trim: "3.5 × 2 in (bleed size 3.75 × 2.25 in)",
     opts: [["Card collection", [["Regular", 0, "Clear and practical for everyday use."], ["Luxury", 18, "Soft-touch premium stock."]]], ["Print sides", [["One side", 0], ["Double side", 6]]], ["Corners", [["Square corners", 0], ["Rounded corners", 4]]]],
     about: ["The card you hand over says more than the pitch.", "Regular or Luxury? Regular cards keep your brand clear and practical. Luxury cards add a softer, more premium feel.", "Corners & templates: square corners give a classic look. Rounded corners feel softer. Use the matching 3.5 × 2 in template and keep important content inside the safe area."] },
@@ -3625,7 +3625,7 @@ function homeMaterials() {
 /* ---------- HOME PROMO SLIDER (edited in Admin › Home banner) ---------- */
 const PROMO_DEFAULT = [
   { eyebrow: "Price estimator", title: "What will your wrap cost?", text: "Before anything else, see a ballpark price for wrapping your vehicle. Pick the vehicle, coverage and finish — it takes under a minute.", button: "Open the price estimator", link: "/satin/vehicle-wraps/estimator", image: "/satin/img/sprinter-wrapped.optimized.webp", bg: "#17191e", ink: "#ffffff" },
-  { eyebrow: "Print shop", title: "Business cards from $26.", text: "Premium stocks, printed in Vaughan. Choose the paper, sides and quantity and see your price live.", button: "Design your cards", link: "/satin/print-shop/offset/business-cards", image: "/satin/img/print-business-cards.optimized.webp", bg: "#f3e9ee", ink: "#17191e" },
+  { eyebrow: "Print shop", title: "Business cards from $36.", text: "Premium stocks, printed in Vaughan. Choose the paper, sides and quantity and see your price live.", button: "Design your cards", link: "/satin/print-shop/offset/business-cards", image: "/satin/img/print-business-cards.optimized.webp", bg: "#f3e9ee", ink: "#17191e" },
   { eyebrow: "Custom apparel", title: "Your logo on every shirt.", text: "T-shirts, hoodies, hats and workwear — upload your logo and preview it before you order.", button: "Shop apparel", link: "/satin/apparel", image: "/satin/img/satin-shirt-logo.webp", bg: "#e9eef5", ink: "#17191e" }
 ];
 let PROMO_SETTINGS = { slides: PROMO_DEFAULT, interval: 6, autoplay: true };
@@ -4531,7 +4531,7 @@ const mobileChromeOptions=()=>({items:navItems(),lang:LANG,localize:localizedHTM
 if(managedNavigation)for(const m of managedNavigation){const original=MEGA[m.key];MEGA[m.key]={label:m.label,cols:(m.groups||[]).map(g=>[g.label,(g.links||[]).filter(l=>l.active!==false).map(l=>[l.label,l.href.replace(/^\/satin/, ''),/^all\b/i.test(l.label)?2:0])]),promo:m.key in NAV_PROMOS?NAV_PROMOS[m.key]:(original?.promo||null)};}
 
 function header() {
-  return `<a class="sr" href="#main" data-skip>Skip to content</a><header class="hdr"><div class="wrap bar">
+  return `<a class="sr" href="#main" data-skip>Skip to content</a><header class="hdr"><meta charset="utf-8"><div class="wrap bar">
     <a class="logo" href="${href("/")}" aria-label="Satin Graphic home"><img src="${LOGO}" alt="Satin Graphic" width="483" height="78"></a>
     ${A("/design-studio", "Design Studio", "studio-nav studio-entry")}<nav class="nav" aria-label="Main">${managedNavigation?menuHTML(managedNavigation,false,(location.pathname.match(/^\/satin\/(fa|fr|es)(?:\/|$)/)?.[1]||'en')):`${Object.entries(MEGA).map(([k, m]) => `<button type="button" data-mega="${k}" aria-expanded="false">${m.label}<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 9l6 6 6-6"/></svg></button>`).join("")}${A("/portfolio", "Our Work", "studio-nav")}${A("/design-studio", "Design Studio", "studio-nav")}`}</nav>
     <div class="right">${languageSelector()}${quoteBtn("Get a quote", "", "btn sm q-desk")}<button class="icon-btn" data-cart aria-label="Open cart">${icon("cart")}<span class="badge" data-n="0" data-cart-n>0</span></button>${A("/login", tr("Log in"), "btn sm ghost login-btn")}<button class="icon-btn burger" data-burger aria-label="Open menu" aria-expanded="false" aria-haspopup="dialog">${icon("menu")}</button></div></div>${quickRowHTML(navItems(),LANG)}

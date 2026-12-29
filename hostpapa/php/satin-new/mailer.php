@@ -33,7 +33,13 @@ function mail_text_html(string $text): string {
     $text = trim(str_replace(["\r\n", "\r"], "\n", $text));
     $blocks = preg_split("/\n[ \t]*\n/", $text);
     $td = 'padding:7px 0;border-bottom:1px solid #eef0f3;vertical-align:top;font-size:14px;line-height:1.45';
-    $body = ''; $first = true;
+    $body = ''; $first = true; $btns = 0;
+    // a button: the first one red, the next ones outlined (e.g. "Sign in" + "Reset password")
+    $btn = function (string $label, string $url) use ($e, &$btns): string {
+        $label = rtrim(trim($label), ' ?:');
+        $st = $btns++ === 0 ? 'background:#d71f3a;color:#ffffff;border:2px solid #d71f3a' : 'background:#ffffff;color:#16181d;border:2px solid #d4d7dd';
+        return '<tr><td colspan="2" style="padding:8px 0 4px"><a href="' . $e($url) . '" style="display:inline-block;' . $st . ';text-decoration:none;font-weight:bold;font-size:14px;padding:10px 18px;border-radius:8px">' . $e($label) . ' →</a></td></tr>';
+    };
     foreach ($blocks as $b) {
         $rows = ''; $lines = explode("\n", $b);
         foreach ($lines as $i => $l) {
@@ -43,8 +49,10 @@ function mail_text_html(string $text): string {
                 $body .= '<div style="font-size:18px;font-weight:bold;line-height:1.35;color:#16181d;margin:0 0 14px">' . $ln($e(trim($l))) . '</div>';
                 continue;
             }
-            if (preg_match('#^\s*([^:\n]{1,40}):\s*(https?://\S+)\s*$#', $l, $m)) { // button
-                $rows .= '<tr><td colspan="2" style="padding:14px 0 4px"><a href="' . $e($m[2]) . '" style="display:inline-block;background:#d71f3a;color:#ffffff;text-decoration:none;font-weight:bold;font-size:14px;padding:11px 18px;border-radius:8px">' . $e(trim($m[1])) . ' →</a></td></tr>';
+            if (preg_match('#^\s*([^:\n]{1,40}):\s*(https?://\S+)\s*$#', $l, $m) || preg_match('#^\s*((?:(?!https?:)[^\n]){1,50}?[?!])\s+(https?://\S+)\s*$#', $l, $m)) { // "Label: https://…" or "Question? https://…" = a button
+                $rows .= $btn($m[1], $m[2]);
+            } elseif (preg_match('#^\s*(https?://\S+)\s*$#', $l, $m)) { // a bare link on its own line = a button, never a raw address
+                $rows .= $btn('Open link', $m[1]);
             } elseif (preg_match('/^\s*-\s+(.+)$/', $l, $m)) { // item
                 $rows .= '<tr><td colspan="2" style="' . $td . ';font-weight:bold;color:#16181d;padding-top:10px">' . $ln($e($m[1])) . '</td></tr>';
             } elseif (preg_match('/^(\s*)([^:\n<>@]{1,40}):\s+(.+)$/', $l, $m) && !preg_match('#https?$#i', $m[2])) { // label: value
@@ -63,6 +71,18 @@ function mail_text_html(string $text): string {
         . '</td></tr></table><p style="font-size:11px;color:#8a8f98;margin:14px 0 0">Satin Graphic · 50 Viceroy Rd, Unit 22–23, Vaughan, ON · (905) 695-9147</p></td></tr></table></body></html>';
 }
 
+/** Emails to customers always come from the company domain (never a personal mailbox). */
+function mail_company(string $a): bool { return (bool)preg_match('/@(?:[a-z0-9-]+\.)*satingraphic\.ca$/i', trim($a)); }
+/** SMTP is used only when it signs in as a company mailbox (info@ / no-reply@satingraphic.ca); otherwise the server sends as no-reply@satingraphic.ca. */
+function mail_smtp_ok(array $s): bool { return $s['host'] !== '' && $s['user'] !== '' && $s['pass'] !== '' && mail_company($s['user']); }
+/** The company signature under every website email. */
+function mail_signature_html(): string {
+    return '<table role="presentation" style="margin:22px 0 0;border-collapse:collapse;font-family:Arial,Helvetica,sans-serif"><tr>'
+        . '<td style="padding:0 14px 0 0;border-right:3px solid #d71f3a;vertical-align:middle"><a href="https://satingraphic.ca/satin/"><img src="https://satingraphic.ca/satin/img/logo.png" width="150" alt="Satin Graphic" style="display:block;border:0"></a></td>'
+        . '<td style="padding:0 0 0 14px;vertical-align:middle;font-size:12px;line-height:1.55;color:#4a5260"><b style="font-size:14px;color:#16181d">Satin Graphic</b><br>Vehicle wraps · Print · Signs · Apparel<br>'
+        . '<a href="tel:+19056959147" style="color:#16181d;text-decoration:none">(905) 695-9147</a> · <a href="mailto:info@satingraphic.ca" style="color:#d71f3a;text-decoration:none">info@satingraphic.ca</a><br>'
+        . '<a href="https://satingraphic.ca" style="color:#16181d;text-decoration:none">satingraphic.ca</a> · 50 Viceroy Rd, Unit 22–23, Vaughan, ON</td></tr></table>';
+}
 function mail_hdr(string $s): string { return preg_match('/[^\x20-\x7e]/', $s) ? '=?UTF-8?B?' . base64_encode($s) . '?=' : $s; }
 
 /**
@@ -73,10 +93,14 @@ function mail_out(string $to, string $subject, string $text, ?string $html = nul
     if (!filter_var($to, FILTER_VALIDATE_EMAIL)) return false;
     $s = mail_settings();
     $from = filter_var($s['from'], FILTER_VALIDATE_EMAIL) ? $s['from'] : 'no-reply@satingraphic.ca';
-    if ($s['host'] !== '' && filter_var($s['user'], FILTER_VALIDATE_EMAIL)) $from = $s['user']; // Gmail / most SMTP servers only send as the signed-in mailbox
+    if (!mail_company($from)) $from = 'no-reply@satingraphic.ca';
+    if (mail_smtp_ok($s)) $from = $s['user']; // Gmail / most SMTP servers only send as the signed-in mailbox (only a company mailbox is used)
     $name = str_replace(['"', "\r", "\n"], '', (string)($o['fromName'] ?? $s['fromName']));
+    if ($name === '' || preg_match('/@/', $name)) $name = 'Satin Graphic';
     $reply = (string)($o['replyTo'] ?? $s['replyTo']);
     $html = $html ?? mail_text_html($text);
+    if (stripos($html, 'satin/img/logo.png') === false) $html = preg_match('#</body>#i', $html) ? preg_replace('#</body>#i', '<div style="max-width:560px;margin:0 auto;padding:0 12px 20px">' . mail_signature_html() . '</div></body>', $html, 1) : $html . mail_signature_html();
+    $text .= "\n\n--\nSatin Graphic · Vehicle wraps · Print · Signs · Apparel\n(905) 695-9147 · info@satingraphic.ca · satingraphic.ca\n50 Viceroy Rd, Unit 22–23, Vaughan, ON";
     $dom = substr(strrchr($from, '@'), 1) ?: 'satingraphic.ca';
     $b = 'satin-' . bin2hex(random_bytes(10));
     $qp = fn($x) => quoted_printable_encode(str_replace(["\r\n", "\r"], "\n", $x));
@@ -91,7 +115,7 @@ function mail_out(string $to, string $subject, string $text, ?string $html = nul
     $body = "--$b\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n" . $qp($text) . "\r\n"
         . "--$b\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n" . $qp($html) . "\r\n--$b--\r\n";
     $subj = mail_hdr($subject);
-    if ($s['host'] !== '' && $s['user'] !== '' && $s['pass'] !== '') {
+    if (mail_smtp_ok($s)) {
         try { smtp_send($s, $from, $to, array_merge(["To: $to", "Subject: $subj"], $headers), $body); return true; }
         catch (Throwable $e) { error_log('satin mail SMTP failed, using mail(): ' . $e->getMessage()); }
     }
@@ -132,7 +156,9 @@ function mail_raw(string $to, string $subject, string $headers, string $body): b
     if (!filter_var($to, FILTER_VALIDATE_EMAIL)) return false;
     $s = mail_settings();
     $from = filter_var($s['from'], FILTER_VALIDATE_EMAIL) ? $s['from'] : 'no-reply@satingraphic.ca';
-    $useSmtp = $s['host'] !== '' && $s['user'] !== '' && $s['pass'] !== '';
+    if (!mail_company($from)) $from = 'no-reply@satingraphic.ca';
+    $useSmtp = mail_smtp_ok($s);
+    if (!$useSmtp) $headers = preg_replace('/^From:\s*(.*?)<[^>]+>/mi', 'From: $1<' . $from . '>', $headers);
     if ($useSmtp && filter_var($s['user'], FILTER_VALIDATE_EMAIL)) { $from = $s['user']; $headers = preg_replace('/^From:\s*(.*?)<[^>]+>/mi', 'From: $1<' . $from . '>', $headers); }
     if (!preg_match('/^Date:/mi', $headers)) $headers = 'Date: ' . date('r') . "\r\n" . $headers;
     if (!preg_match('/^Message-ID:/mi', $headers)) $headers = 'Message-ID: <' . bin2hex(random_bytes(12)) . '@' . (substr(strrchr($from, '@'), 1) ?: 'satingraphic.ca') . ">\r\n" . $headers;

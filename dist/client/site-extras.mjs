@@ -267,9 +267,9 @@ try{(()=>{const st=document.createElement('style');st.textContent='.sx-fab{margi
 
 /* site theme "Satin Explore" (Website editor › Theme › Themes): its look is /themes/explore.css (imported from /batch.css when published,
    it sets --xp-theme:1); its structure is /themes/explore.mjs. Private preview on any page: ?theme=explore · turn off: ?theme=off */
-try{(()=>{let prev=false;try{const u=new URLSearchParams(location.search).get('theme');if(u==='explore')sessionStorage.setItem('xp-preview','1');if(u==='off')sessionStorage.removeItem('xp-preview');prev=sessionStorage.getItem('xp-preview')==='1';}catch(e){}
+try{(function xpBoot(){let prev=false;try{const u=new URLSearchParams(location.search).get('theme');if(u==='explore')sessionStorage.setItem('xp-preview','1');if(u==='off')sessionStorage.removeItem('xp-preview');prev=sessionStorage.getItem('xp-preview')==='1';}catch(e){}
  const live=getComputedStyle(document.documentElement).getPropertyValue('--xp-theme').trim()==='1';
- if(window.frameElement||(!live&&!prev))return;
+ if(window.frameElement&&!new URLSearchParams(location.search).has('cms'))return; if(!live&&!prev){if(document.readyState!=='complete'&&!xpBoot.w){xpBoot.w=1;addEventListener('load',xpBoot,{once:true});}return;} // first visit (empty cache): the theme stylesheet may arrive after this script, so check again once the page has loaded // the website editor (?cms=1) shows the theme too
  if(!live){try{for(const sh of document.styleSheets)if(/\/batch\.css(\?|$)/.test(sh.href||''))for(let i=sh.cssRules.length-1;i>=0;i--){const r=sh.cssRules[i];if(r instanceof CSSImportRule&&/\/(themes\/|theme-vivid\.css)/.test(r.href))sh.deleteRule(i);}}catch(e){}
   const l=document.createElement('link');l.rel='stylesheet';l.href='/themes/explore.css?v=4';document.head.appendChild(l);
   const b=document.createElement('a');b.href='?theme=off';b.textContent='Explore theme preview · turn off';b.style.cssText='position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:3000;background:#161616;color:#fff;font:600 12px/1 system-ui,sans-serif;padding:8px 14px;border-radius:999px;text-decoration:none;opacity:.88';document.body.appendChild(b);}
@@ -277,9 +277,9 @@ try{(()=>{let prev=false;try{const u=new URLSearchParams(location.search).get('t
 
 /* site theme "Satin Ice" (white · grey · ice blue, glass header, 3D home hero): /themes/ice.css (imports explore.css and sets
    --ice-theme:1) + /themes/ice.mjs. Private preview on any page: ?theme=ice · turn off: ?theme=off */
-try{(()=>{let prev=false;try{const u=new URLSearchParams(location.search).get('theme');if(u==='ice')sessionStorage.setItem('ice-preview','1');if(u==='off')sessionStorage.removeItem('ice-preview');prev=sessionStorage.getItem('ice-preview')==='1';}catch(e){}
+try{(function xpBoot(){let prev=false;try{const u=new URLSearchParams(location.search).get('theme');if(u==='ice')sessionStorage.setItem('ice-preview','1');if(u==='off')sessionStorage.removeItem('ice-preview');prev=sessionStorage.getItem('ice-preview')==='1';}catch(e){}
  const cs=getComputedStyle(document.documentElement),live=cs.getPropertyValue('--ice-theme').trim()==='1';
- if(window.frameElement||(!live&&!prev))return;
+ if(window.frameElement&&!new URLSearchParams(location.search).has('cms'))return; if(!live&&!prev){if(document.readyState!=='complete'&&!xpBoot.w){xpBoot.w=1;addEventListener('load',xpBoot,{once:true});}return;} // first visit (empty cache): the theme stylesheet may arrive after this script, so check again once the page has loaded // the website editor (?cms=1) shows the theme too
  if(!live){try{for(const sh of document.styleSheets)if(/\/batch\.css(\?|$)/.test(sh.href||''))for(let i=sh.cssRules.length-1;i>=0;i--){const r=sh.cssRules[i];if(r instanceof CSSImportRule&&/\/(themes\/|theme-vivid\.css)/.test(r.href))sh.deleteRule(i);}}catch(e){}
   const l=document.createElement('link');l.rel='stylesheet';l.href='/themes/ice.css?v=1';document.head.appendChild(l);
   if(cs.getPropertyValue('--xp-theme').trim()!=='1')import('/themes/explore.mjs?v=4').catch(e=>console.warn('explore theme',e));

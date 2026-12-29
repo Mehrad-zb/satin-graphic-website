@@ -44,8 +44,8 @@ function cat_rule(string $id): ?array {
     $o = cat_rows('rule')[$id] ?? null;
     // a site update that raises a rule file's updateVersion (new prices / options) replaces an older admin-saved copy
     if ($o && empty($o['_deleted']) && (float)(cat_file_rule($id)['updateVersion'] ?? 0) > (float)($o['updateVersion'] ?? 4)) $o = null;
-    if ($o && empty($o['_deleted'])) return cat_with_turnaround(sp_apply($o)); // supplier cost tables (apparel, labels) set the prices
-    return cat_with_turnaround(sp_apply(cat_file_rule($id)));
+    if ($o && empty($o['_deleted'])) return cat_sides_min(cat_with_turnaround(sp_apply($o))); // supplier cost tables (apparel, labels) set the prices
+    return cat_sides_min(cat_with_turnaround(sp_apply(cat_file_rule($id))));
 }
 /** Standard production time shown (as text) in the order summary and on cart lines. No rush option: standard pricing. */
 const CAT_TURNAROUND_PRINT = '7–10 business days', CAT_TURNAROUND_LARGE = '2–5 business days';
@@ -75,7 +75,7 @@ function cat_unavailable(): array {
     foreach (cat_products(true) as $p) if (empty($p['active']) || !empty($p['_deleted'])) $u[] = $p['path'];
     return array_values(array_unique($u));
 }
-function cat_public(array $p): array { $o = $p; foreach (array_keys($o) as $k) if ($k !== '' && $k[0] === '_') unset($o[$k]); unset($o['cat']); return $o; }
+function cat_public(array $p): array { $o = $p; foreach (array_keys($o) as $k) if ($k !== '' && $k[0] === '_') unset($o[$k]); unset($o['cat'], $o['source']); return $o; } // 'source' = the supplier's page: admin only, never public
 function cat_seed(string $page): ?array {
     foreach (cat_products(true) as $p) if (($p['path'] ?? '') === $page) {
         $rule = cat_rule((string)($p['ruleId'] ?? ''));
@@ -520,4 +520,37 @@ function promo_route(string $r, string $method): void {
         audit($u, 'saved home banner', count($slides) . ' slides');
         json_out(['ok' => true] + $data);
     }
+}
+
+/** Double-sided always costs more than one side (Nov 2026). The supplier floor in some print rules can give one side and
+ *  two sides the same price, so a rule with a print_sides / sides choice gets: price = max(its own price, the one-side
+ *  price x (1 + sidesPct)) when more than one side is chosen. sidesPct (default 0.10) can be changed per rule in the admin. */
+function cat_sides_min(?array $rule): ?array {
+    if (!$rule || !is_string($rule['formula'] ?? null) || $rule['formula'] === '' || !is_array($rule['fields'] ?? null)) return $rule;
+    $k = null;
+    foreach ($rule['fields'] as $f) if (in_array($f['key'] ?? '', ['print_sides', 'sides'], true)) { $k = $f['key']; break; }
+    if ($k === null || strpos($rule['formula'], 'sidesPct') !== false) return $rule;
+    $f = preg_replace('/\s+/', '', $rule['formula']);
+    $f0 = cat_if_fold(preg_replace('/(?<![A-Za-z0-9_])' . $k . '(?![A-Za-z0-9_])/', '0', $f));
+    $nf = "max($f,if($k==0,0,ceil(($f0)*(1+sidesPct))))";
+    if (strlen($nf) > 6000 || preg_match_all('/\d+(?:\.\d*)?|\.\d+|[a-zA-Z_][a-zA-Z0-9_]*|<=|>=|==|!=|&&|\|\||[+*\/%(),^<>-]/', $nf) > 980) return $rule;
+    $rule['formula'] = $nf;
+    if (!is_array($rule['constants'] ?? null)) $rule['constants'] = [];
+    if (!isset($rule['constants']['sidesPct'])) $rule['constants']['sidesPct'] = 0.1;
+    return $rule;
+}
+function cat_if_fold(string $s): string {
+    for ($guard = 0; $guard < 500 && preg_match('/if\((-?\d+(?:\.\d+)?)==(-?\d+(?:\.\d+)?),/', $s, $m, PREG_OFFSET_CAPTURE); $guard++) {
+        $start = $m[0][1]; $p = $start + strlen($m[0][0]); $args = []; $d = 0; $from = $p; $len = strlen($s);
+        for (; $p < $len; $p++) {
+            $c = $s[$p];
+            if ($c === '(') $d++;
+            elseif ($c === ')') { if ($d === 0) { $args[] = substr($s, $from, $p - $from); break; } $d--; }
+            elseif ($c === ',' && $d === 0) { $args[] = substr($s, $from, $p - $from); $from = $p + 1; }
+        }
+        if (count($args) !== 2 || $p >= $len) return $s;
+        $pick = ((float)$m[1][0] == (float)$m[2][0]) ? $args[0] : $args[1];
+        $s = substr($s, 0, $start) . '(' . $pick . ')' . substr($s, $p + 1);
+    }
+    return $s;
 }

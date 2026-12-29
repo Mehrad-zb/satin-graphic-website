@@ -31,4 +31,3 @@ Disallow: /admin/
 Disallow: /pricer/
 
 Sitemap: https://satingraphic.ca/satin/sitemap.xml
-Sitemap: https://satingraphic.ca/sitemap.xml

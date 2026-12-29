@@ -122,6 +122,7 @@ try {
     if (str_starts_with($path, '/satin/img/ext/') && ($method === 'GET' || $method === 'HEAD')) { require_once __DIR__ . '/ext_images.php'; ext_serve($path); }
     if ($path === '/cms/portfolio-data.mjs' && ($method === 'GET' || $method === 'HEAD')) { require_once __DIR__ . '/portfolio.php'; pf_data_module(); }
     if ($path === '/api/admin/ext-images' || $path === '/api/admin/ext-images/warm') { require_once __DIR__ . '/ext_images.php'; ext_admin_route($path, $method); }
+    if ($path === '/api/phone/customers' || $path === '/api/phone/orders' || $path === '/api/admin/phone-key' || $path === '/api/admin/phone-sms') { require_once __DIR__ . '/phone_feed.php'; phone_feed_route($path, $method); } // shop phone system (phone_feed.php)
     if (str_starts_with($path, '/api/admin/')) { require_once __DIR__ . '/admin_api.php'; admin_route($path, $method); }
     if ($path === '/api/thread' || str_starts_with($path, '/api/thread/')) { require_once __DIR__ . '/thread.php'; thread_public_route($path, $method); } // conversation page (/messages/)
     // ---------- website chat widget (chat.php) ----------

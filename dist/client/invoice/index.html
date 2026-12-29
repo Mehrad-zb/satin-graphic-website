@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8"><meta name="color-scheme" content="only light">
+<head><meta charset="utf-8">
+<meta name="color-scheme" content="only light">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
@@ -65,6 +65,8 @@ table.items,table.sched{width:100%;border-collapse:collapse;font-variant-numeric
 .notes{margin-top:30px;display:grid;gap:18px}
 .notes div div{white-space:pre-line;color:var(--ink2)}
 .stamp{position:absolute;top:34px;right:-40px;transform:rotate(35deg);background:var(--ok);color:#fff;font-weight:800;letter-spacing:.2em;padding:6px 60px;font-size:13px}
+.stamp{-webkit-print-color-adjust:exact;print-color-adjust:exact}.paper:has(.stamp) .meta h1{padding-right:96px}@media(max-width:640px){.paper:has(.stamp) .meta h1{padding-right:0;margin-top:36px}}
+.aff-btn{display:flex;align-items:center;justify-content:center;gap:9px;min-height:48px;background:#4a4af4;border-color:#4a4af4;color:#fff;font-weight:600;font-size:15px;line-height:1;border-radius:10px}.aff-btn:hover:not(:disabled){background:#3a3ad8;border-color:#3a3ad8}.aff-btn img{height:24px;width:auto;display:block;margin-top:-4px}.affbox{margin-top:6px}.affbox .ap-or{margin-top:14px}.affnote{text-align:center}.affnote{display:block;margin-top:6px;color:#6b7280;font-size:12.5px;line-height:1.4}
 .stamp.void{background:#6b7280}.stamp.refunded{background:#6d28d9}
 .payments{font-size:13px;color:var(--ink2)}
 .payments .neg{color:#6d28d9}
@@ -92,7 +94,23 @@ table.items,table.sched{width:100%;border-collapse:collapse;font-variant-numeric
   let inv, option = 'next', notice = '', busy = false;
   try { const r = await fetch('/api/invoice?t=' + encodeURIComponent(t), { credentials: 'same-origin' }); const d = await r.json(); if (!r.ok) throw new Error(d.error || 'This invoice is not available.'); inv = d.invoice; }
   catch (e) { app.innerHTML = `<div class="msg"><h2>Invoice not available</h2><p>${esc(e.message)}</p><p>Questions? Call (905) 695-9147.</p></div>`; return; }
+  // Affirm (through Stripe): start on Affirm's page, and on return ask the server to confirm with Stripe
+  document.addEventListener('click', async e => {
+    const b = e.target.closest('[data-affirm]'); if (!b || b.disabled) return;
+    const er = document.querySelector('[data-aff-err]'); if (er) er.textContent = '';
+    b.disabled = true; b.textContent = 'Opening Affirm…';
+    try { const d = await post('/api/invoice/affirm/create', { option }); location.assign(d.url); }
+    catch (x) { if (er) er.textContent = x.message; b.disabled = false; b.innerHTML = AFF_INNER; }
+  });
+  { const aff = new URLSearchParams(location.search).get('affirm');
+    if (aff) {
+      try { const d = await post('/api/invoice/affirm/confirm', { session: aff }); notice = d.status === 'paid' ? 'Thank you — your Affirm payment was received.' : 'Affirm is still confirming your payment. Refresh this page in a minute.'; }
+      catch (x) { notice = x.message; }
+      history.replaceState(null, '', location.pathname + '?t=' + encodeURIComponent(t));
+    } }
 
+  function affHTML(P, amount, own) { return P && P.affirm && amount >= P.affirm.min && amount <= P.affirm.max ? `<div class="affbox">${own ? '<div class="lbl">Pay over time</div>' : '<div class="ap-or">or pay monthly with Affirm</div>'}<button class="btn wide aff-btn" type="button" data-affirm>${AFF_INNER}</button><small class="affnote">Monthly payments from 3 to 36 months · subject to approval</small><div class="err" data-aff-err role="alert"></div></div>` : ''; }
+  const AFF_INNER = '<span>Pay over time with</span><img src="https://cdn-assets.affirm.com/images/white_logo-transparent_bg.png" alt="Affirm" height="24">';
   const STATE = { paid: 'Paid', due: 'Due now', next: 'Next', overdue: 'Overdue', upcoming: 'Upcoming' };
   const scripts = {};
   const loadScript = src => scripts[src] ||= new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.async = true; const tm = setTimeout(() => rej(new Error('Timed out')), 15000); s.onload = () => { clearTimeout(tm); res(); }; s.onerror = () => { clearTimeout(tm); delete scripts[src]; rej(new Error('Could not load ' + src)); }; document.head.append(s); });
@@ -120,12 +138,12 @@ table.items,table.sched{width:100%;border-collapse:collapse;font-variant-numeric
       <h2>Pay online</h2><p class="sub">Choose how much to pay now. Card details are entered in Square's secure form and never reach our server.</p>
       <div class="opts">${P.next.amount < P.balance ? `<label class="opt ${option === 'next' ? 'on' : ''}"><input type="radio" name="opt" value="next" ${option === 'next' ? 'checked' : ''}><span>${esc(P.next.label)}<small>Next scheduled payment</small></span><b>${fmt(P.next.amount)}</b></label>` : ''}
         <label class="opt ${option === 'full' ? 'on' : ''}"><input type="radio" name="opt" value="full" ${option === 'full' ? 'checked' : ''}><span>Full balance<small>Pay everything that is left</small></span><b>${fmt(P.balance)}</b></label></div>
-      <div class="paygrid">${P.square ? `<div><div class="lbl">Credit or debit card</div><div id="sq-card"></div><button class="btn wide" data-paycard disabled>Pay ${fmt(amount)}</button><div class="err" data-card-err role="alert"></div>${P.square.afterpay ? `<div class="ap-box" data-ap hidden><div class="ap-or">or pay in 4 with Afterpay</div><div id="afterpay-button"></div><div id="afterpay-messaging" class="apmsg"></div><div class="err" data-ap-err role="alert"></div></div>` : ''}</div>` : ''}
-        ${P.paypal ? `<div><div class="lbl">PayPal${P.paypal.payLater ? ' · Pay Later' : ''}</div><div data-paypal class="pp-btns"></div><div class="pp-msg" data-pp-msg hidden></div><div class="err" data-pp-err role="alert"></div></div>` : ''}</div>
-      <p class="secure">🔒 Secure payment · ${P.square ? 'Card payments by Square' : ''}${P.square && P.paypal ? ' · ' : ''}${P.paypal ? 'PayPal' : ''}${P.square?.afterpay ? ' · Afterpay where eligible' : ''}</p>` : ''}</section>` : ''}
+      <div class="paygrid">${P.square ? `<div><div class="lbl">Credit or debit card</div><div id="sq-card"></div><button class="btn wide" data-paycard disabled>Pay ${fmt(amount)}</button><div class="err" data-card-err role="alert"></div>${P.square.afterpay ? `<div class="ap-box" data-ap hidden><div class="ap-or">or pay in 4 with Afterpay</div><div id="afterpay-button"></div><div id="afterpay-messaging" class="apmsg"></div><div class="err" data-ap-err role="alert"></div></div>` : ''}${affHTML(P, amount)}</div>` : ''}
+        ${P.paypal ? `<div><div class="lbl">PayPal${P.paypal.payLater ? ' · Pay Later' : ''}</div><div data-paypal class="pp-btns"></div><div class="pp-msg" data-pp-msg hidden></div><div class="err" data-pp-err role="alert"></div></div>` : ''}${P.square ? '' : affHTML(P, amount, true)}</div>
+      <p class="secure">🔒 Secure payment · ${P.square ? 'Card payments by Square' : ''}${P.square && P.paypal ? ' · ' : ''}${P.paypal ? 'PayPal' : ''}${P.square?.afterpay ? ' · Afterpay where eligible' : ''}${P.affirm ? ' · Affirm (monthly payments)' : ''}</p>` : ''}</section>` : ''}
     <article class="paper">${st === 'paid' ? '<div class="stamp">PAID</div>' : st === 'void' ? '<div class="stamp void">VOID</div>' : st === 'refunded' ? '<div class="stamp refunded">REFUNDED</div>' : ''}
       <div class="head"><div class="biz">${b.logo ? `<img src="${esc(b.logo)}" alt="${esc(b.name)}">` : ''}<b>${esc(b.name)}</b><div>${esc(b.address)}</div><div>${esc(b.email)}${b.phone ? '<br>' + esc(b.phone) : ''}${b.taxNumber ? '<br>' + esc(b.taxNumber) : ''}</div></div>
-        <div class="meta"><h1>Invoice #${esc(i.number)}</h1><p style="margin:0 0 10px">${tag}</p><table><tr><td>Issue date</td><td>${esc(day(i.issueDate))}</td></tr><tr><td>Due date</td><td>${esc(day(i.dueDate))}</td></tr>${i.salesRep ? `<tr><td>Sales rep</td><td>${esc(i.salesRep)}</td></tr>` : ''}</table></div></div>
+        <div class="meta"><h1>Invoice</h1><p style="margin:0 0 10px">${tag}</p><table><tr><td>Issue date</td><td>${esc(day(i.issueDate))}</td></tr><tr><td>Due date</td><td>${esc(day(i.dueDate))}</td></tr><tr><td>Invoice #</td><td><b>${esc(i.number)}</b></td></tr>${i.salesRep ? `<tr><td>Sales rep</td><td>${esc(i.salesRep)}</td></tr>` : ''}</table></div></div>
       <div class="to"><div><div class="lbl">Bill to</div><b>${esc(c.name)}</b>${c.company ? `<div>${esc(c.company)}</div>` : ''}<div>${esc(c.address)}</div><div>${esc(c.email)}${c.phone ? '<br>' + esc(c.phone) : ''}</div></div>
         <div style="text-align:right"><div class="lbl">${closed ? 'Status' : 'Amount due'}</div><div style="font-size:24px;font-weight:800">${closed ? esc(label) : fmt(bal)}</div></div></div>
       ${i.title ? `<p class="title">${esc(i.title)}</p>` : ''}

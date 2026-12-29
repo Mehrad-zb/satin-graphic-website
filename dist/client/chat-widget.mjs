@@ -108,7 +108,7 @@ async function init() {
   root.innerHTML = `
     <div class="scw-hint" hidden></div>
     <section class="scw-panel" role="dialog" aria-modal="false" aria-label="${T.title}" hidden>
-      <header class="scw-head"><div class="scw-ava" aria-hidden="true">S</div><div class="scw-ttl"><b>${T.title}</b><small><span class="scw-dot"></span><span data-status></span></small></div>
+      <header class="scw-head"><meta charset="utf-8"><div class="scw-ava" aria-hidden="true">S</div><div class="scw-ttl"><b>${T.title}</b><small><span class="scw-dot"></span><span data-status></span></small></div>
         <button type="button" class="scw-x" data-close aria-label="${T.close}">${ICON.x}</button></header>
       <div class="scw-log" data-log role="log" aria-live="polite"></div>
       <div class="scw-acts" data-acts hidden>

@@ -215,11 +215,12 @@ export function mountShirt3D(host, opts = {}) {
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
   renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.92;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  host.append(renderer.domElement); renderer.domElement.style.cssText = 'display:block;width:100%;height:100%;touch-action:none;outline:none';
+  host.append(renderer.domElement); renderer.domElement.style.cssText = 'display:block;width:100%;height:100%;touch-action:pan-y;outline:none';
   const scene = new THREE.Scene();
   const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
   const camera = new THREE.PerspectiveCamera(28, 1, 1, 1000); camera.position.set(16, 21, 84);
   const controls = new OrbitControls(camera, renderer.domElement);
+  controls.enableZoom = false; renderer.domElement.addEventListener('wheel', e => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); const d = camera.position.clone().sub(controls.target); camera.position.copy(controls.target).add(d.multiplyScalar(e.deltaY > 0 ? 1.1 : 0.9)); controls.update(); }, {passive: false}); // the wheel scrolls the page
   controls.target.set(0, 14.5, 0); controls.enableDamping = true; controls.enablePan = false; controls.minDistance = 34; controls.maxDistance = 130;
   controls.minPolarAngle = 0.35; controls.maxPolarAngle = 1.85; controls.rotateSpeed = 0.8;
 

@@ -76,8 +76,8 @@ const SUB = {
 addEventListener('satin-notifs-seen', () => { notifs = 0; paint(); });
 
 /* ---------- badges ---------- */
-const SECTIONS = { orders: '/orders', requests: '/requests', chat: '/chat', invoices: '/invoices', customers: '/customers', catalog: '/catalog' };
-const LABELS = { orders: 'new online orders / payments', requests: 'new quote & booking requests', chat: 'unread chats', invoices: 'new invoice payments', customers: 'new customer accounts', catalog: 'new product reviews' };
+const SECTIONS = { orders: '/orders', requests: '/requests', chat: '/chat', invoices: '/invoices', customers: '/customers', catalog: '/catalog', members: '/web-members' };
+const LABELS = { orders: 'new online orders / payments', requests: 'new quote & booking requests', chat: 'unread chats', invoices: 'new invoice payments', customers: 'new customer accounts', catalog: 'new product reviews', members: 'new website accounts to check' };
 let notifs = 0;
 let badges = {}, total = 0, baseTitle = 'Satin Admin', timer = 0;
 const secOfPath = p => Object.keys(SECTIONS).find(k => SECTIONS[k] === p);
@@ -105,9 +105,39 @@ function paint() {
   const t = (total ? `(${total}) ` : '') + baseTitle; if (document.title !== t) document.title = t;
   P()?.appBadge(total);
 }
+/* ---------- "New" marks: the items behind a section badge stay highlighted in that list until they are opened ---------- */
+const NEWKEY = 'satin-new-items';
+let NEWMAP = (() => { try { return JSON.parse(localStorage.getItem(NEWKEY) || '{}') || {}; } catch { return {}; } })();
+const newSave = () => { try { localStorage.setItem(NEWKEY, JSON.stringify(NEWMAP)); } catch {} };
+const NEWROWS = { invoices: 'tr[data-inv]', orders: 'tr[data-id]', requests: 'tr[data-id]' };
+function newMerge(ids) { // {section: {id: note}} from /badges
+  const now = Date.now(); let ch = false;
+  for (const [sec, m] of Object.entries(ids || {})) for (const [id, note] of Object.entries(m || {})) { NEWMAP[sec] ||= {}; if (!NEWMAP[sec][id] || NEWMAP[sec][id].note !== note) ch = true; NEWMAP[sec][id] = { note, at: NEWMAP[sec][id]?.at || now }; }
+  for (const sec of Object.keys(NEWMAP)) for (const id of Object.keys(NEWMAP[sec])) if (now - NEWMAP[sec][id].at > 7 * 864e5) { delete NEWMAP[sec][id]; ch = true; }
+  if (ch) { newSave(); markNew(); }
+}
+function newOpened() { // opening an item (…?id=…) clears its mark
+  const m = location.hash.match(/[?&](?:id|doc)=([\w-]+)/); if (!m) return; let ch = false;
+  for (const sec of Object.keys(NEWMAP)) if (NEWMAP[sec][m[1]]) { delete NEWMAP[sec][m[1]]; ch = true; }
+  if (ch) newSave();
+}
+function markNew() {
+  const sec = secOfPath(pathNow()), sel = NEWROWS[sec]; if (!sel) return;
+  const m = NEWMAP[sec] || {};
+  document.querySelectorAll(sel).forEach(tr => {
+    const n = m[tr.dataset.inv || tr.dataset.id], cell = tr.querySelector('td'); let p = cell && cell.querySelector(':scope > .newpill');
+    if (tr.classList.contains('is-new') !== !!n) tr.classList.toggle('is-new', !!n);
+    if (n && cell && !p) { p = document.createElement('span'); p.className = 'newpill'; p.textContent = 'New'; cell.prepend(p); }
+    if (!n && p) p.remove();
+    const t = n ? n.note + ' — click to open' : ''; if (n ? tr.title !== t : tr.title.endsWith(' — click to open')) tr.title = t;
+  });
+}
+document.head.insertAdjacentHTML('beforeend', '<style>tr.is-new>td{background:#fff8e1}tr.is-new>td:first-child{box-shadow:inset 3px 0 0 #f59e0b}tr.is-new:hover>td{background:#ffefc2}.newpill{display:inline-block;margin:0 6px 2px 0;padding:1px 7px;border-radius:999px;background:#f59e0b;color:#fff;font-size:10.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;vertical-align:1px}</style>');
+{ let raf = 0; new MutationObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(markNew); }).observe(document.documentElement, { childList: true, subtree: true }); }
+newOpened();
 async function poll() {
   clearTimeout(timer);
-  try { if (A()?.me) { const d = await A().api('/badges'); badges = d.badges || {}; total = d.total || 0; notifs = d.notifs || 0; paint(); } } catch {}
+  try { if (A()?.me) { const d = await A().api('/badges'); badges = d.badges || {}; total = d.total || 0; notifs = d.notifs || 0; newMerge(d.newIds); paint(); } } catch {}
   timer = setTimeout(poll, document.hidden ? 120000 : 25000);
 }
 async function markSeen() {
@@ -118,7 +148,7 @@ async function markSeen() {
 let cameFrom = '';
 addEventListener('hashchange', e => {
   cameFrom = (new URL(e.oldURL).hash.slice(1) || '/').split('?')[0];
-  setTimeout(markSeen, 600); closeDrawer(); window.scrollTo(0, 0);
+  newOpened(); setTimeout(markSeen, 600); closeDrawer(); window.scrollTo(0, 0);
 });
 navigator.serviceWorker?.addEventListener('message', e => {
   if (e.data?.type === 'push') poll();

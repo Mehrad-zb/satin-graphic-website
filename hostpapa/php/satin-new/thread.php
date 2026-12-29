@@ -52,19 +52,20 @@ function thread_messages(array $row): array {
         $in = ($x['direction'] ?? 'out') === 'in';
         if (!$in && !(int)$x['sent']) continue;
         $out[] = ['id' => $x['id'], 'dir' => $in ? 'in' : 'out', 'who' => $in ? (string)$row['name'] : ((string)$x['user_name'] . ' · Satin Graphic'), 'body' => rtrim((string)$x['body']) . (!$in && trim((string)$x['signature']) !== '' ? "\n\n" . rtrim((string)$x['signature']) : ''),
-            'at' => $x['created_at'], 'source' => $x['source'] ?? 'admin', 'files' => array_map(fn($f) => ['name' => $f['name'], 'size' => (int)$f['size']], json_decode((string)$x['attachments'], true) ?: [])];
+            'at' => $x['created_at'], 'source' => $x['source'] ?? 'admin', 'files' => array_map(fn($f) => ['name' => $f['name'], 'size' => (int)$f['size'], 'img' => in_array((string)($f['mime'] ?? ''), ['image/png', 'image/jpeg', 'image/webp'], true)], json_decode((string)$x['attachments'], true) ?: [])];
     }
     return $out;
 }
 
 /** Adds a message from the customer (website form or email reply) and tells the staff. */
-function thread_customer_message(array $row, string $body, string $source, string $msgId = ''): bool {
+function thread_customer_message(array $row, string $body, string $source, string $msgId = '', array $files = []): bool {
     $pdo = thread_db();
     $body = trim(preg_replace("/\n{3,}/", "\n\n", str_replace("\r", '', $body)));
-    if ($body === '') return false;
+    if ($body === '' && !$files) return false;
+    if ($body === '') $body = 'Sent ' . count($files) . ' file' . (count($files) === 1 ? '' : 's') . '.';
     if ($msgId !== '') { $q = $pdo->prepare('SELECT 1 FROM request_replies WHERE msg_id = ?'); $q->execute([$msgId]); if ($q->fetch()) return false; }
     $pdo->prepare('INSERT INTO request_replies (id,request_id,user_id,user_name,to_email,subject,body,signature,attachments,sent,error,created_at,direction,source,msg_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-        ->execute([uuid(), $row['id'], null, (string)$row['name'], reply_inbox(), 'Customer message', mb_substr($body, 0, 20000), '', '[]', 1, '', now_iso(), 'in', $source, mb_substr($msgId, 0, 250)]);
+        ->execute([uuid(), $row['id'], null, (string)$row['name'], reply_inbox(), 'Customer message', mb_substr($body, 0, 20000), '', json_encode(array_map(fn($f) => array_diff_key($f, ['file' => 1, 'tmp' => 1]), $files), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 1, '', now_iso(), 'in', $source, mb_substr($msgId, 0, 250)]);
     $ref = request_ref($row['id']); $how = $source === 'email' ? 'by email' : 'on the website';
     $url = site_url() . '/admin/#/requests?id=' . rawurlencode($row['id']);
     try { require_once __DIR__ . '/push.php'; push_event('requests', '💬 ' . $row['name'] . ' replied · ' . $ref, mb_substr($body, 0, 160), '/admin/#/requests?id=' . $row['id'], 'reqmsg-' . $ref); } catch (Throwable $e) { }
@@ -98,19 +99,24 @@ function thread_public_route(string $path, string $method): void {
         $full = $f ? reply_storage() . '/' . ltrim((string)$f['path'], '/') : '';
         if (!$f || !is_file($full)) json_out(['error' => 'File not found'], 404);
         header('Content-Type: ' . ($f['mime'] ?: 'application/octet-stream')); header('X-Content-Type-Options: nosniff');
-        header("Content-Disposition: attachment; filename*=UTF-8''" . rawurlencode((string)$f['name'])); header('Content-Length: ' . filesize($full));
+        $inl = isset($_GET['inline']) && in_array((string)($f['mime'] ?? ''), ['image/png', 'image/jpeg', 'image/webp'], true); header("Content-Security-Policy: default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox"); header('Content-Disposition: ' . ($inl ? 'inline' : 'attachment') . "; filename*=UTF-8''" . rawurlencode((string)$f['name'])); header('Content-Length: ' . filesize($full));
         readfile($full); exit;
     }
     if ($path === '/api/thread/reply' && $method === 'POST') {
         same_origin();
-        $v = body_json(30000);
+        $multi = str_starts_with(strtolower((string)($_SERVER['CONTENT_TYPE'] ?? '')), 'multipart/'); // a reply with photos / files
+        if ($multi && empty($_POST) && (int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) json_out(['error' => 'The files are too large. Send fewer or smaller photos (up to 10 MB each).'], 413);
+        $v = $multi ? $_POST : body_json(30000);
         $row = thread_by_token((string)($v['t'] ?? ''));
         if (!$row) json_out(['error' => 'This conversation link is not valid.'], 404);
+        $hasFiles = $multi && !empty($_FILES['files']['name'][0]);
         $body = text($v['body'] ?? '', 8000);
-        if (mb_strlen(trim($body)) < 2) json_out(['error' => 'Write your message first.'], 400);
+        if (mb_strlen(trim($body)) < 2 && !$hasFiles) json_out(['error' => 'Write your message or add a photo first.'], 400);
         if (rate_limited('thread:' . $row['id'], 15, 3600)) json_out(['error' => 'Too many messages in the last hour. Please call us at 905-695-9147.'], 429);
         note_attempt('thread:' . $row['id']);
-        thread_customer_message($row, $body, 'site');
+        $files = [];
+        if ($hasFiles) { try { $files = reply_take_uploads(); } catch (InvalidArgumentException $e) { json_out(['error' => $e->getMessage()], 400); } }
+        thread_customer_message($row, trim($body), 'site', '', $files);
         json_out(['ok' => true, 'messages' => thread_messages($row)]);
     }
     if ($path === '/api/thread/poll' && in_array($method, ['GET', 'POST'], true)) { // optional cron: curl -s https://satingraphic.ca/api/thread/poll?k=…

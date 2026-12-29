@@ -9,7 +9,7 @@ import { renderInspector, fontOpts, fFont } from './inspector.js?v=8';
 const RAIL = [['add', 'plus', 'Add'], ['layers', 'layers', 'Layers'], ['pages', 'pages', 'Pages'], ['menus', 'menu', 'Menus'], ['theme', 'theme', 'Theme'], ['media', 'image', 'Media'], ['seo', 'seo', 'SEO'], ['history', 'clock', 'History']];
 export function layout() {
   $('#app').innerHTML = `<div class="ed">
-  <header class="top">
+  <header class="top"><meta charset="utf-8">
     <a class="logo" href="/admin/" title="Back to the dashboard">${ic('back')}<img src="/satin/img/logo.png" alt="Satin"><span>Editor</span></a>
     <button class="pagebtn" data-pagepick title="Change page"><small>Page</small><b data-pagename>…</b>${ic('down')}</button>
     <div class="seg" role="group" aria-label="Device">${['desktop', 'tablet', 'mobile'].map(d => `<button data-device="${d}" title="${d[0].toUpperCase() + d.slice(1)}" class="${S.device === d ? 'on' : ''}">${ic(d)}</button>`).join('')}</div>
@@ -393,6 +393,8 @@ const SITE_THEMES = [
   { id: 'graphite-red', name: 'Graphite Red', desc: 'Dark automotive look: charcoal graphite, racing-red buttons and stripes, uppercase italic headlines.', sw: ['#16171a', '#111214', '#e10600', '#ffffff', '#0f1012', '#f4f4f5'], deco: 'radial-gradient(50% 60% at 88% 12%,rgb(225 6 0/.3),transparent 70%)' },
   { id: 'royal-night', name: 'Royal Night', desc: 'Dark: deep navy and violet night sky with warm gold buttons and fine gold lines.', sw: ['#0a0e24', '#0a0e24', '#e3b34c', '#0a0e24', '#070a1c', '#f6f2ff'], deco: 'radial-gradient(45% 55% at 10% 0%,rgb(167 139 250/.35),transparent 70%),radial-gradient(40% 50% at 88% 12%,rgb(227 179 76/.28),transparent 70%)' },
   { id: 'sunset', name: 'Sunset', desc: 'Warm peach pages, orange-to-rose gradient buttons, soft sun glows and a deep plum footer.', sw: ['#fffaf5', '#fffaf5', '#d9480f', '#ffffff', '#2a1018', '#2b1610'], deco: 'radial-gradient(45% 60% at 88% 10%,rgb(255 166 92/.45),transparent 70%)' },
+  { id: 'ice', name: 'Satin Ice', desc: 'The live website design: white · grey · ice blue, glass header, 3D “Stand out” car hero, price picker, Affirm financing calculator and tools. Built on Satin Explore.', sw: ['#ffffff', '#eef2f6', '#d71f3a', '#ffffff', '#172337', '#7fb3d5'] },
+  { id: 'explore', name: 'Satin Explore', desc: 'New layout: one simple menu (All products & services + 5 links), big search, scroll-video hero that ends on “pick your vehicle”, red line-icon service grid, “Made by Satin” and a phone tab bar. Full live preview: open any page with ?theme=explore', sw: ['#f6f5f1', '#f6f5f1', '#d71f3a', '#ffffff', '#161616', '#161616'] },
   { id: 'mono', name: 'Mono', desc: 'Black & white editorial: serif headlines, hairline rules, square black buttons and a black footer.', sw: ['#ffffff', '#ffffff', '#000000', '#ffffff', '#000000', '#000000'] },
 ];
 // readable bar colour on a swatch background (light swatch -> theme ink, dark swatch -> white)
@@ -478,6 +480,9 @@ export async function applyThemePreview() {
   const re = /@import url\("[^"]*"\);/g;
   const imports = css.match(re) || [];
   st.textContent = imports.join('\n') + '\n' + css.replace(re, '');
+  // Satin Ice / Explore build part of the page with JavaScript (3D hero, price picker, financing…): run it in the editor too, so the page looks like the live site
+  const siteT = siteThemeOf(S.theme);
+  if ((siteT === 'ice' || siteT === 'explore') && !F.doc._themeJs) { F.doc._themeJs = true; const sc = F.doc.createElement('script'); sc.type = 'module'; sc.textContent = siteT === 'ice' ? "import('/site-extras.mjs').catch(() => {}).then(() => import('/themes/explore.mjs?v=4')).then(() => import('/themes/ice.mjs?v=2')).catch(e => console.warn('ice theme', e));" : "import('/site-extras.mjs').catch(() => {}).then(() => import('/themes/explore.mjs?v=4')).catch(e => console.warn('explore theme', e));"; F.doc.head.append(sc); }
   if (S.menu) previewMenu();
   // uploaded fonts also in the editor UI (for previews in the font lists)
   for (const f of S.theme?.customFonts || []) if (!document.fonts.check(`12px "${f.name}"`)) { try { const ff = new FontFace(f.name, `url(${f.url})`); ff.load().then(x => document.fonts.add(x)).catch(() => { }); } catch { } }

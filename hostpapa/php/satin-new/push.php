@@ -10,8 +10,8 @@ declare(strict_types=1);
 // Routed from admin_api.php (/api/admin/badges*, /api/admin/push/*).
 require_once __DIR__ . '/auth.php';
 
-const PUSH_EVENTS = ['chat' => 'chat.view', 'orders' => 'orders.view', 'requests' => 'requests.view', 'invoices' => 'invoices.view', 'quotes' => 'requests.view', 'visits' => 'dashboard.view', 'agreements' => 'agreements.view', 'security' => 'members.manage'];
-const BADGE_SECTIONS = ['orders' => 'orders.view', 'requests' => 'requests.view', 'chat' => 'chat.view', 'invoices' => 'invoices.view', 'customers' => 'invoices.view', 'catalog' => 'pricing.edit'];
+const PUSH_EVENTS = ['chat' => 'chat.view', 'orders' => 'orders.view', 'requests' => 'requests.view', 'invoices' => 'invoices.view', 'quotes' => 'requests.view', 'visits' => 'dashboard.view', 'agreements' => 'agreements.view', 'security' => 'members.manage', 'members' => 'invoices.view'];
+const BADGE_SECTIONS = ['orders' => 'orders.view', 'requests' => 'requests.view', 'chat' => 'chat.view', 'invoices' => 'invoices.view', 'customers' => 'invoices.view', 'catalog' => 'pricing.edit', 'members' => 'invoices.view'];
 
 function push_db(): PDO {
     static $done = false;
@@ -55,6 +55,7 @@ function badge_counts(array $u): array {
     foreach (BADGE_SECTIONS as $sec => $perm) {
         if (!in_array($perm, $u['permissions'], true)) continue;
         if ($sec === 'chat') { $out['chat'] = $n("SELECT COUNT(*) n FROM chat_conversations WHERE status = 'open' AND unread_staff > 0", []); continue; }
+        if ($sec === 'members') { $out['members'] = $n("SELECT COUNT(*) n FROM customer_accounts WHERE review_state = 'new'", []); continue; } // website accounts nobody has checked yet
         if (!isset($seen[$sec])) { badge_mark_seen($u['id'], $sec); $out[$sec] = 0; continue; }
         $t = $seen[$sec];
         $sql = [
@@ -67,6 +68,24 @@ function badge_counts(array $u): array {
         $out[$sec] = $sql ? $n($sql[0], $sql[1]) : 0;
     }
     return $out;
+}
+
+/** The items behind each section badge (id => short note), so the lists can mark them until they are opened. */
+function badge_new_ids(array $u): array {
+    $pdo = push_db(); $seen = badge_seen_map($u['id']); $o = [];
+    $rows = function (string $sql, array $p) use ($pdo): array { try { $q = $pdo->prepare($sql); $q->execute($p); return $q->fetchAll(); } catch (Throwable $e) { return []; } };
+    $can = fn(string $perm) => in_array($perm, $u['permissions'], true);
+    $m = fn($c) => '$' . number_format(abs((int)$c) / 100, 2);
+    if ($can('invoices.view') && isset($seen['invoices']))
+        foreach ($rows("SELECT invoice_id, amount FROM inv_payments WHERE created_at > ? AND COALESCE(created_by, '') != ? ORDER BY created_at DESC LIMIT 60", [$seen['invoices'], $u['name']]) as $r)
+            $o['invoices'][(string)$r['invoice_id']] ??= ((int)$r['amount'] < 0 ? 'Refund ' : 'Payment received ') . $m($r['amount']);
+    if ($can('orders.view') && isset($seen['orders']))
+        foreach ($rows("SELECT id, paid_at FROM shop_orders WHERE created_at > ? OR (paid_at != '' AND paid_at > ?) ORDER BY created_at DESC LIMIT 60", [$seen['orders'], $seen['orders']]) as $r)
+            $o['orders'][(string)$r['id']] = (string)($r['paid_at'] ?? '') > $seen['orders'] ? 'Order paid' : 'New order';
+    if ($can('requests.view') && isset($seen['requests']))
+        foreach ($rows('SELECT id, type FROM service_requests WHERE created_at > ? ORDER BY created_at DESC LIMIT 60', [$seen['requests']]) as $r)
+            $o['requests'][(string)$r['id']] = $r['type'] === 'booking' ? 'New booking' : 'New request';
+    return $o;
 }
 
 /* ======================= base64url / keys ======================= */
@@ -254,7 +273,7 @@ function push_admin_route(string $r, string $method): void {
         $b = badge_counts($u);
         if (in_array('requests.view', $u['permissions'], true)) { try { require_once __DIR__ . '/thread.php'; thread_poll_later(); } catch (Throwable $e) { } } // pick up emailed customer answers
         try { require_once __DIR__ . '/secwatch.php'; secwatch_later(); } catch (Throwable $e) { } // twice-daily look over the website files (Admin → Security)
-        json_out(['badges' => $b, 'total' => array_sum($b), 'notifs' => notif_unread($u)]);
+        json_out(['badges' => $b, 'total' => array_sum($b), 'notifs' => notif_unread($u), 'newIds' => (object)badge_new_ids($u)]);
     }
     if ($r === '/notifications' && $method === 'GET') {
         $u = require_user(); $pdo = push_db();

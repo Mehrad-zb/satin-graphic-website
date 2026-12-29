@@ -12,6 +12,7 @@ async function api(path, body) {
   const r = await fetch('/api/admin' + path, { credentials: 'same-origin', ...opt });
   let data = {}; try { data = await r.json(); } catch {}
   if (r.status === 401 && data.signin && !location.hash.startsWith('#/login')) { ME = null; go('/login'); }
+  if (r.status === 403 && data.need2fa && ME) { ME.need2fa = true; viewForce2fa(); }
   if (!r.ok) { const e = new Error(data.error || 'Something went wrong.'); e.data = data; throw e; }
   return data;
 }
@@ -29,6 +30,7 @@ const fmtDate = s => { if (!s) return '—'; const d = new Date(s); return isNaN
 const initials = n => (n || '?').split(/\s+/).map(x => x[0]).slice(0, 2).join('').toUpperCase();
 
 const ICON = {
+  shield: '<path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',
   home: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
   inbox: '<path d="M4 4h16v16H4z"/><path d="M4 14h5l1 3h4l1-3h5"/>',
   edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/>',
@@ -59,6 +61,7 @@ const NAV = [
   { path: '/orders', label: 'Online orders', icon: 'cart', perm: 'orders.view' },
   { path: '/designs', label: 'Studio designs', icon: 'image', perm: 'orders.view' },
   { path: '/quotes', label: 'Price quotes', icon: 'doc', perm: 'invoices.view' },
+  { path: '/pay-link', label: 'Pay link', icon: 'card', perm: 'invoices.edit' },
   { path: '/invoices', label: 'Invoices', icon: 'doc', perm: 'invoices.view' },
   { path: '/customers', label: 'Customers', icon: 'users', perm: 'invoices.view' },
   { path: '/web-members', label: 'Website members', icon: 'user', perm: 'invoices.view' },
@@ -71,11 +74,15 @@ const NAV = [
   { path: '/templates', label: 'Vehicle templates', icon: 'car', perm: 'pricing.edit' },
   { path: '/banner', label: 'Home banner', icon: 'doc', perm: 'site.edit' },
   { path: '/portfolio', label: 'Our Work (portfolio)', icon: 'image', perm: 'site.edit' },
+  { path: '/models3d', label: '3D models', icon: 'car', perm: 'site.edit' },
+  { path: '/apparel-products', label: 'Apparel products', icon: 'tag', perm: 'site.edit' },
+  { path: '/site-theme', label: 'Site theme (colours)', icon: 'image', perm: 'settings.edit' },
   { path: '/business', label: 'Business info & SEO', icon: 'cog', perm: 'settings.edit' },
   { path: '/customer-login', label: 'Customer login', icon: 'user', perm: 'invoices.view' },
   { group: 'Team' },
   { path: '/members', label: 'Members & roles', icon: 'users', perm: 'members.manage' },
   { path: '/activity', label: 'Activity log', icon: 'list', perm: 'audit.view' },
+  { path: '/security', label: 'Security', icon: 'shield', perm: 'members.manage' },
   { path: '/notifications', label: 'Notification settings & app', icon: 'cog' },
   { path: '/account', label: 'My account', icon: 'user' }
 ];
@@ -98,7 +105,16 @@ function viewLogin(setupNeeded) {
     <button class="btn block" type="submit">Sign in</button>
     <p class="hint" style="text-align:center;margin-top:16px"><a href="#/forgot">Forgot your password?</a></p></form>`);
   const f = $('[data-f]'); f.email.focus();
-  f.onsubmit = e => { e.preventDefault(); submitting(f, async () => { const r = await api('/login', { email: f.email.value, password: f.password.value }); CSRF = r.csrf; await boot('/'); }); };
+  f.onsubmit = e => { e.preventDefault(); submitting(f, async () => {
+    const body = { email: f.email.value, password: f.password.value }; if (f.code) body.code = f.code.value;
+    let r; try { r = await api('/login', body); } catch (er) {
+      if (er.data && er.data.twofa && !f.code) { // password was right: ask for the authenticator code
+        f.querySelector('button[type=submit]').insertAdjacentHTML('beforebegin', '<label class="field"><span>' + (er.data.emailCode ? '6-digit code we emailed you' : '6-digit code from your authenticator app') + '</span><input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required></label>');
+        f.email.readOnly = f.password.readOnly = true; f.code.focus(); showErr(er.message, true); return;
+      }
+      if (f.code) { f.code.value = ''; f.code.focus(); } throw er;
+    }
+    CSRF = r.csrf; await boot('/'); }); };
 }
 function viewSetup() {
   authCard('Set up the owner account', 'Enter the owner email. We will send a secure link to choose your password.', `<form data-f>
@@ -131,7 +147,9 @@ async function viewJoin(token, reset) {
   f.onsubmit = e => { e.preventDefault(); submitting(f, async () => {
     if (f.password.value !== f.password2.value) throw new Error('Passwords do not match.');
     const r = await api('/accept', { token, name: f.name ? f.name.value : '', password: f.password.value });
-    CSRF = r.csrf; history.replaceState(null, '', '/admin/'); await boot('/');
+    history.replaceState(null, '', '/admin/');
+    if (r.twofa) { viewLogin(false); showErr('Password saved. Sign in with your new password and your authenticator code.', true); return; }
+    CSRF = r.csrf; await boot('/');
   }); };
 }
 
@@ -191,15 +209,67 @@ async function viewRequests(params) {
 }
 const REPLY_EXT = ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'docx', 'xlsx', 'ai', 'eps', 'svg', 'zip'];
 const fsize = b => b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
+const isImg = m => /^image\/(png|jpe?g|webp|gif)$/i.test(m || '');
+/* photos show as thumbnails (click = full size), other files as download links */
+function rqStudioFiles(list) {
+  const imgs = (list || []).filter(a => isImg(a.mime)), other = (list || []).filter(a => !isImg(a.mime));
+  return (imgs.length ? `<div class="rq-thumbs">${imgs.map(a => `<a href="/api/studio/file?id=${encodeURIComponent(a.id)}" target="_blank" rel="noopener" title="${esc(a.name)}"><img src="/api/studio/file?id=${encodeURIComponent(a.id)}" alt="${esc(a.name)}" loading="lazy"></a>`).join('')}</div>` : '')
+    + (other.length ? `<div class="rq-att">${other.map(a => `<a href="/api/studio/file?id=${encodeURIComponent(a.id)}">📎 ${esc(a.name)}</a>`).join('')}</div>` : '');
+}
+function rqFiles(x) {
+  const all = (x.attachments || []).map((f, n) => [f, n]); if (!all.length) return '';
+  const u = (n, inl) => `/api/admin/requests/reply-file?id=${encodeURIComponent(x.id)}&n=${n}${inl ? '&inline=1' : ''}`;
+  const imgs = all.filter(([f]) => isImg(f.mime)), other = all.filter(([f]) => !isImg(f.mime));
+  return (imgs.length ? `<div class="rq-thumbs">${imgs.map(([f, n]) => `<a href="${u(n, 1)}" target="_blank" rel="noopener" title="${esc(f.name)}"><img src="${u(n, 1)}" alt="${esc(f.name)}" loading="lazy"></a>`).join('')}</div>` : '')
+    + (other.length ? `<div class="rq-att">${other.map(([f, n]) => `<a href="${u(n)}" download="${esc(f.name)}">📎 ${esc(f.name)} <small>${fsize(f.size)}</small></a>`).join('')}</div>` : '');
+}
+/* the customer's own request is the first message of the conversation */
+function rqOrigin(r, d) {
+  return `<article class="rq-reply rq-in rq-first"><div class="rq-reply-h"><span class="avatar sm">${esc(initials(r.name))}</span><div><b>${esc(r.name)}</b><small>${esc(fmtDate(r.createdAt))} · request from the website</small></div><span class="pill new">Customer</span></div>
+    <div class="rq-body" dir="auto" data-clamp>${esc(d.notes || 'Request sent from the website (details above).')}</div><button type="button" class="linkbtn rq-more" data-more-body hidden>Show full message</button>${rqStudioFiles(d.attachments)}</article>`;
+}
 function replyCard(x) {
   if (x.direction === 'in') return `<article class="rq-reply rq-in"><div class="rq-reply-h"><span class="avatar sm">${esc(initials(x.userName))}</span><div><b>${esc(x.userName)}</b><small>${esc(fmtDate(x.createdAt))} · replied ${x.source === 'email' ? 'by email' : 'on the website'}</small></div><span class="pill new">Customer</span></div>
-    <div class="rq-body" dir="auto" data-clamp>${esc(x.body)}</div><button type="button" class="linkbtn rq-more" data-more-body hidden>Show full message</button></article>`;
-  return `<article class="rq-reply ${x.sent ? '' : 'failed'}"><div class="rq-reply-h"><span class="avatar sm">${esc(initials(x.userName))}</span><div><b>${esc(x.userName)}</b><small>${esc(fmtDate(x.createdAt))} · to ${esc(x.to)}</small></div>
+    <div class="rq-body" dir="auto" data-clamp>${esc(x.body)}</div><button type="button" class="linkbtn rq-more" data-more-body hidden>Show full message</button>${rqFiles(x)}</article>`;
+  return `<article class="rq-reply rq-out ${x.sent ? '' : 'failed'}"><div class="rq-reply-h"><span class="avatar sm">${esc(initials(x.userName))}</span><div><b>${esc(x.userName)}</b><small>${esc(fmtDate(x.createdAt))} · to ${esc(x.to)}</small></div>
     ${x.sent ? '<span class="pill confirmed">Sent</span>' : '<span class="pill cancelled">Not sent</span>'}</div>
     <div class="rq-subj">${esc(x.subject)}</div><div class="rq-body" dir="auto" data-clamp>${esc(x.body)}${x.signature ? `<div class="rq-sig">${esc(x.signature)}</div>` : ''}</div>
     <button type="button" class="linkbtn rq-more" data-more-body hidden>Show full message</button>
-    ${x.attachments.length ? `<div class="rq-att">${x.attachments.map((f, n) => `<a href="/api/admin/requests/reply-file?id=${encodeURIComponent(x.id)}&n=${n}" download="${esc(f.name)}">📎 ${esc(f.name)} <small>${fsize(f.size)}</small></a>`).join('')}</div>` : ''}
+    ${rqFiles(x)}
     ${!x.sent && x.error ? `<div class="err" style="margin:8px 0 0">${esc(x.error)}</div>` : ''}</article>`;
+}
+/* Request details in plain words: "option_0: Product: Business Cards" → Product · Business Cards, and the price-calculator
+   JSON (or quote-cart items) → a small table with the price. Form answers that the calculator also gives (product, quantity) are left out. */
+function requestFacts(d) {
+  const custom = d.custom || {}, form = [], calc = { rows: [], price: '', items: [] };
+  let est = null; try { est = typeof d.estimate === 'string' && /^\s*[\[{]/.test(d.estimate) ? JSON.parse(d.estimate) : null; } catch { est = null; }
+  const money = c => '$' + (Number(c) || 0).toLocaleString('en-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  if (est && !Array.isArray(est) && typeof est === 'object') {
+    if (est.product) calc.rows.push(['Product', String(est.product)]);
+    for (const c of est.choices || []) { if (!c || !c.label) continue; let v = c.value; if (v === 0 || v === '0' || v === false) v = 'No'; else if (v === true) v = 'Yes'; if (v === '' || v == null) continue; calc.rows.push([String(c.label), String(v)]); }
+    if (est.notes) calc.rows.push(['Calculator notes', String(est.notes)]);
+    if (est.subtotal != null && est.subtotal !== '') calc.price = money(est.subtotal / 100) + ' ' + (est.currency || 'CAD');
+  } else if (Array.isArray(est)) {
+    calc.items = est.filter(x => x && typeof x === 'object').map(x => ({ name: String(x.name || x.title || 'Item'), lines: (Array.isArray(x.lines) ? x.lines : []).map(String), total: x.total != null ? money(x.total) : '' }));
+  }
+  const inCalc = new Set(calc.rows.map(r => r[0].toLowerCase()));
+  for (const [k, v] of Object.entries(custom)) {
+    const m = /^option_\d+$/.test(k) && /^([^:]{1,60}):\s*([\s\S]*)$/.exec(String(v));
+    const label = m ? m[1].trim() : k.replace(/[_-]/g, ' '), val = m ? m[2] : String(v);
+    if (!String(val).trim()) continue;
+    if ((calc.rows.length || calc.items.length) && /^(product|quantity)$/i.test(label) && (inCalc.has(label.toLowerCase()) || /^quantity$/i.test(label))) continue;
+    form.push([label.charAt(0).toUpperCase() + label.slice(1), val]);
+  }
+  const text = !est && d.estimate ? String(d.estimate) : '';
+  return { form, calc, text };
+}
+function requestFactsHtml(d) {
+  const f = requestFacts(d), row = ([k, v]) => `<dt>${esc(k)}</dt><dd style="white-space:pre-line">${esc(v)}</dd>`;
+  let h = f.form.map(row).join('');
+  if (f.calc.rows.length || f.calc.price) h += `<dt>Price calculator</dt><dd><div class="rq-calc">${f.calc.rows.map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}${f.calc.price ? `<div class="tot"><span>Estimated price</span><b>${esc(f.calc.price)}</b></div>` : ''}</div></dd>`;
+  if (f.calc.items.length) h += `<dt>Quote cart</dt><dd><div class="rq-calc">${f.calc.items.map(x => `<div class="it"><b>${esc(x.name)}${x.total ? ` · ${esc(x.total)}` : ''}</b>${x.lines.map(l => `<small>${esc(l)}</small>`).join('')}</div>`).join('')}</div></dd>`;
+  if (f.text) h += `<dt>Estimate</dt><dd style="white-space:pre-line">${esc(f.text)}</dd>`;
+  return h;
 }
 async function openRequest(id) {
   const o = document.createElement('div'); o.className = 'overlay'; o.innerHTML = '<div class="drawer"><div class="empty">Loading…</div></div>'; document.body.append(o);
@@ -216,13 +286,12 @@ async function openRequest(id) {
       <dt>Received</dt><dd>${esc(fmtDate(r.createdAt))}</dd>${r.preferredDate ? `<dt>Preferred time</dt><dd>${esc(r.preferredDate)} ${esc(r.preferredTime)}</dd>` : ''}
       ${d.contactPreference ? `<dt>Contact by</dt><dd>${esc(d.contactPreference)}</dd>` : ''}${d.vehicle ? `<dt>Vehicle</dt><dd>${esc(d.vehicle)}</dd>` : ''}${d.plan ? `<dt>Plan</dt><dd>${esc(d.plan)}</dd>` : ''}
       ${(d.services || []).length ? `<dt>Services</dt><dd>${(d.services || []).map(esc).join(', ')}</dd>` : ''}
-      ${Object.entries(custom).map(([k, v]) => `<dt>${esc(k.replace(/[_-]/g, ' '))}</dt><dd>${esc(v)}</dd>`).join('')}
-      ${d.estimate ? `<dt>Estimate</dt><dd style="white-space:pre-line">${esc(d.estimate)}</dd>` : ''}${d.notes ? `<dt>Customer notes</dt><dd style="white-space:pre-line">${esc(d.notes)}</dd>` : ''}
+      ${requestFactsHtml(d)}${d.notes ? `<dt>Customer notes</dt><dd style="white-space:pre-line">${esc(d.notes)}</dd>` : ''}
       ${d.designRequested ? '<dt>Design</dt><dd>Design service requested · agreement accepted</dd>' : ''}
-      ${(d.attachments || []).length ? `<dt>Attachments</dt><dd>${d.attachments.map(a => `<a href="/api/studio/file?id=${esc(a.id)}">${esc(a.name)}</a>`).join('<br>')}</dd>` : ''}</dl>
+      ${(d.attachments || []).length ? `<dt>Attachments</dt><dd>${rqStudioFiles(d.attachments)}</dd>` : ''}</dl>
       ${can('invoices.edit') ? `<p><a class="btn sm" href="#/quotes/edit?request=${esc(r.id)}">Create price quote</a> <a class="btn ghost sm" href="#/invoices/edit?request=${esc(r.id)}">Create invoice for this request</a></p>` : ''}
       <section class="rq-sec"><h3>Conversation${replies.length ? ` <span class="rq-count">${replies.length}</span>` : ''}</h3>
-        ${replies.map(replyCard).join('') || '<p class="hint" style="margin-top:0">No replies yet. Your emails and the customer’s answers (from the website or by email) show up here.</p>'}
+        ${rqOrigin(r, d)}${replies.map(replyCard).join('')}
         ${!canReply ? (can('requests.edit') ? '<p class="hint">This request has no email address to reply to.</p>' : '') : !draft.open ? '<button type="button" class="btn sm" data-rq-open>✉ Reply to customer</button>' : `
         <form class="rq-compose" data-reply novalidate><h4>Reply to customer</h4>
           <label class="field"><span>To</span><input class="ro" readonly value="${esc(r.name ? `${r.name} <${r.email}>` : r.email)}"></label>
@@ -299,8 +368,8 @@ async function viewMembers() {
     ${membersTab === 'members' ? `<table class="table"><thead><tr><th>Member</th><th>Role</th><th>Status</th><th>Last sign-in</th><th></th></tr></thead><tbody>
       ${d.members.map(m => `<tr><td><b>${esc(m.name)}</b>${m.id === ME.id ? ' <small style="display:inline">(you)</small>' : ''}<small>${esc(m.email)}</small></td>
         <td>${m.role === 'owner' && ME.role !== 'owner' ? '<span class="pill owner">Owner</span>' : `<select class="input" style="padding:6px 8px" data-role="${m.id}" ${m.id === ME.id && m.role === 'owner' ? 'disabled' : ''}>${d.roles.filter(r => r.id !== 'owner' || ME.role === 'owner').map(r => `<option value="${r.id}" ${r.id === m.role ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select>`}</td>
-        <td><span class="pill ${esc(m.status)}">${m.status === 'active' ? 'Active' : 'Suspended'}</span></td><td>${esc(fmtDate(m.lastLogin))}</td>
-        <td style="text-align:right;white-space:nowrap">${m.id === ME.id || (m.role === 'owner' && ME.role !== 'owner') ? '' : `<button class="btn ghost sm" data-susp="${m.id}" data-to="${m.status === 'active' ? 'suspended' : 'active'}">${m.status === 'active' ? 'Suspend' : 'Reactivate'}</button> <button class="btn danger sm" data-rm="${m.id}">Remove</button>`}</td></tr>`).join('')}
+        <td><span class="pill ${esc(m.status)}">${m.status === 'active' ? 'Active' : 'Suspended'}</span>${m.twofa ? ' <span class="pill confirmed" title="Two-step sign-in is on">2-step</span>' : ''}</td><td>${esc(fmtDate(m.lastLogin))}</td>
+        <td style="text-align:right;white-space:nowrap">${m.id === ME.id || (m.role === 'owner' && ME.role !== 'owner') ? '' : `<button class="btn ghost sm" data-susp="${m.id}" data-to="${m.status === 'active' ? 'suspended' : 'active'}">${m.status === 'active' ? 'Suspend' : 'Reactivate'}</button> ${m.twofa && ME.role === 'owner' ? `<button class="btn ghost sm" data-r2fa="${m.id}">Reset 2-step</button> ` : ''}<button class="btn danger sm" data-rm="${m.id}">Remove</button>`}</td></tr>`).join('')}
       ${d.invites.map(i => `<tr><td><b>${esc(i.name || i.email)}</b><small>${esc(i.email)}</small></td><td>${esc(roleName(i.role))}</td><td><span class="pill">Invited</span></td><td><small>Expires ${esc(fmtDate(new Date(i.expiresAt * 1000).toISOString()))}</small></td><td style="text-align:right"><button class="btn ghost sm" data-revoke="${i.id}">Cancel invite</button></td></tr>`).join('')}
       </tbody></table>` : `<p style="color:var(--mut);margin-top:0">Each member gets one role. Built-in roles cover common jobs; create a custom role to choose exactly which parts of the admin someone can use.</p>
       <div class="grid g2">${d.roles.map(r => `<div class="role-card"><h3>${esc(r.name)} ${r.system ? '<span class="pill">Built-in</span>' : `<span><button class="btn ghost sm" data-editrole="${r.id}">Edit</button> <button class="btn danger sm" data-delrole="${r.id}">Delete</button></span>`}</h3><p>${esc(r.description || '')}</p>
@@ -310,6 +379,7 @@ async function viewMembers() {
     c.querySelectorAll('[data-role]').forEach(s => s.onchange = () => act('/members/update', { id: s.dataset.role, role: s.value }, 'Role updated'));
     c.querySelectorAll('[data-susp]').forEach(b => b.onclick = () => act('/members/update', { id: b.dataset.susp, status: b.dataset.to }, b.dataset.to === 'active' ? 'Member reactivated' : 'Member suspended'));
     c.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => confirmBox('Remove this member?', 'They will lose access immediately.', () => act('/members/remove', { id: b.dataset.rm }, 'Member removed')));
+    c.querySelectorAll('[data-r2fa]').forEach(b => b.onclick = () => confirmBox('Reset two-step sign-in?', 'Use this if the member lost their phone. They will be signed out and can sign in with just their password, then turn it on again.', () => act('/members/2fa-reset', { id: b.dataset.r2fa }, 'Two-step sign-in reset')));
     c.querySelectorAll('[data-revoke]').forEach(b => b.onclick = () => act('/invites/revoke', { id: b.dataset.revoke }, 'Invitation cancelled'));
     c.querySelectorAll('[data-editrole]').forEach(b => b.onclick = () => roleModal(d, roles[b.dataset.editrole]));
     c.querySelectorAll('[data-delrole]').forEach(b => b.onclick = () => confirmBox('Delete this role?', 'Only roles with no members can be deleted.', () => act('/roles/delete', { id: b.dataset.delrole }, 'Role deleted')));
@@ -374,9 +444,66 @@ function viewAccount() {
     <h2>What you can do</h2><div class="chips">${PERMS.map(p => `<span class="chip">${esc(p)}</span>`).join('')}</div></div>
     <div class="card"><h2>Change password</h2><div data-msg></div><form data-f><label class="field"><span>Current password</span><input name="current" type="password" autocomplete="current-password" required></label>
     <label class="field"><span>New password</span><input name="next" type="password" autocomplete="new-password" required minlength="10"><div class="hint">At least 10 characters, with letters and numbers. Other devices will be signed out.</div></label>
-    <button class="btn" type="submit">Update password</button></form></div></div>`;
+    <button class="btn" type="submit">Update password</button></form></div>
+    <div class="card" data-2fa><h2>Two-step sign-in</h2><p class="hint">Loading…</p></div></div>`;
   const f = $('[data-f]', c);
   f.onsubmit = async e => { e.preventDefault(); try { await api('/password', { current: f.current.value, next: f.next.value }); f.reset(); showErr('Password updated.', true); } catch (er) { showErr(er); } };
+  twofaCard($('[data-2fa]', c));
+}
+/* Two-step sign-in is required for every team member: until it is on, the admin shows only this setup screen */
+function viewForce2fa() {
+  if (document.querySelector('[data-force2fa]')) return;
+  app.innerHTML = `<div class="auth" data-force2fa><div class="auth-card" style="max-width:540px"><h1>Turn on two-step sign-in</h1><p class="hint">To keep the shop, customers and payments safe, every team member signs in with their password <b>and</b> a 6-digit code from an authenticator app on their phone. Set it up once — it takes about a minute.</p><div class="card" data-2fa style="margin-top:14px"><p class="hint">Loading…</p></div><div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px"><button class="btn" type="button" data-go>Continue to the admin</button><button class="btn ghost" type="button" data-out>Sign out</button></div><p class="hint" style="margin-top:12px">Lost your phone later? Ask the owner to reset two-step sign-in for you in Team.</p></div></div>`;
+  twofaCard($('[data-2fa]', app));
+  $('[data-go]', app).onclick = () => location.reload();
+  $('[data-out]', app).onclick = async () => { try { await api('/logout', {}); } catch {} location.reload(); };
+}
+/* Two-step sign-in (authenticator app: Google Authenticator, Microsoft Authenticator, 1Password…) */
+async function twofaCard(box) {
+  const msg = (t, ok) => `<div class="${ok ? 'okmsg' : 'err'}">${esc(t)}</div>`;
+  const st = await api('/2fa').catch(() => ({ on: false }));
+  if (st.on) {
+    box.innerHTML = `<h2>Two-step sign-in <span class="pill confirmed">On</span></h2><p class="hint" style="margin-top:0">Signing in needs your password and a code from your authenticator app.</p><div data-m></div>
+      <details><summary class="hint" style="cursor:pointer">Turn off</summary><form data-off style="margin-top:12px"><label class="field"><span>Password</span><input name="password" type="password" autocomplete="current-password" required></label>
+      <label class="field"><span>Code from the app</span><input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required></label><button class="btn danger sm" type="submit">Turn off two-step sign-in</button></form></details>`;
+    const fo = $('[data-off]', box);
+    fo.onsubmit = async e => { e.preventDefault(); try { await api('/2fa/disable', { password: fo.password.value, code: fo.code.value }); toast('Two-step sign-in turned off'); twofaCard(box); } catch (er) { $('[data-m]', box).innerHTML = msg(er.message); } };
+    return;
+  }
+  box.innerHTML = `<h2>Two-step sign-in <span class="pill">Off</span></h2><p class="hint" style="margin-top:0">Protect the admin even if someone learns your password: sign-in will also ask for a 6-digit code from an app on your phone.</p><div data-m></div><button class="btn" data-start>Turn on</button>`;
+  $('[data-start]', box).onclick = async () => {
+    try {
+      const s = await api('/2fa/setup', {}); const { qrSvg } = await import('./qr.mjs?v=1');
+      box.innerHTML = `<h2>Turn on two-step sign-in</h2><ol class="hint" style="padding-left:18px;margin-top:0"><li>Open Google Authenticator, Microsoft Authenticator or another authenticator app on your phone.</li><li>Scan this code (or type the key).</li><li>Enter the 6-digit code the app shows.</li></ol>
+        <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap"><div style="background:#fff;padding:6px;border-radius:10px;line-height:0">${qrSvg(s.uri, 180)}</div><div><small class="hint">Key</small><div style="font-family:ui-monospace,monospace;font-size:14px;word-break:break-all;max-width:260px">${esc(s.secret.replace(/(.{4})/g, '$1 ').trim())}</div></div></div>
+        <div data-m></div><form data-on style="margin-top:12px"><label class="field"><span>Code from the app</span><input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required></label><button class="btn" type="submit">Confirm and turn on</button> <button class="btn ghost" type="button" data-cancel>Cancel</button></form>`;
+      const fn = $('[data-on]', box); fn.code.focus();
+      $('[data-cancel]', box).onclick = () => twofaCard(box);
+      fn.onsubmit = async e => { e.preventDefault(); try { await api('/2fa/enable', { code: fn.code.value }); toast('Two-step sign-in is on'); twofaCard(box); } catch (er) { $('[data-m]', box).innerHTML = msg(er.message); } };
+    } catch (er) { $('[data-m]', box).innerHTML = msg(er.message); }
+  };
+}
+/* Security: checklist + the twice-daily file watch (satin-new/secwatch.php) */
+async function viewSecurity() {
+  const c = shell('Security', 'Team', '<div class="card empty">Loading…</div>', '/security');
+  $('[data-actions]').innerHTML = '<button class="btn sm" data-chk>Check now</button>';
+  const draw = d => {
+    const w = d.watch, row = (ok, t, s) => `<li style="display:flex;gap:10px;padding:10px 0;border-top:1px solid var(--line)"><span style="font-size:18px">${ok ? '✅' : '⚠️'}</span><div><b>${esc(t)}</b><small style="display:block;color:var(--mut)">${s}</small></div></li>`;
+    const files = (t, a) => a && a.length ? `<h3 style="margin:14px 0 6px;font-size:14px">${esc(t)}</h3><ul style="margin:0;padding-left:18px;font:12.5px/1.6 ui-monospace,monospace;word-break:break-all">${a.map(f => `<li>${esc(f)}</li>`).join('')}</ul>` : '';
+    c.innerHTML = `<div class="grid g2"><div class="card"><h2>Checklist</h2><ul style="list-style:none;margin:0;padding:0">
+      ${row(d.https, 'Secure connection (HTTPS)', d.https ? 'All pages load over HTTPS; plain http moves to https.' : 'This page did not load over HTTPS.')}
+      ${row(d.members2fa === d.members, 'Two-step sign-in', `${d.members2fa} of ${d.members} active members use it. ${d.members2fa === d.members ? '' : 'Each member turns it on in <a href="#/account">My account</a>.'}`)}
+      ${row(d.smtp, 'Email sign-in for sending', d.smtp ? 'Emails are sent through your mailbox (less spam).' : 'Not set — emails go through the hosting server and may land in spam. Add the mailbox app password in <a href="#/notifications">Notification settings → Email delivery</a>.')}
+      ${row(w && !w.scripts.length, 'No server scripts in upload folders', w ? (w.scripts.length ? 'Found: ' + esc(w.scripts.slice(0, 5).join(', ')) : 'Upload folders only hold files, not programs.') : 'Not checked yet.')}
+      ${row(w && !w.leftovers.length, 'No backup or dump files on the website', w ? (w.leftovers.length ? 'Found (blocked from download, but should be deleted): ' + esc(w.leftovers.slice(0, 5).join(', ')) + (w.leftovers.length > 5 ? ' …' : '') : 'Nothing found.') : 'Not checked yet.')}
+      ${row(true, 'Security headers & blocked files', 'HSTS, frame protection, camera/mic/location off, backups and .env files blocked.')}
+      </ul></div>
+      <div class="card"><h2>File watch</h2><p class="hint" style="margin-top:0">Twice a day the admin looks over the website's code files and tells you (bell 🛡) if any were added, changed or removed. After a website update this is expected; if nobody updated the site, it may be a break-in.</p>
+      ${w ? `<dl class="kv"><dt>Last check</dt><dd>${esc(fmtDate(new Date(w.at * 1000).toISOString()))}</dd><dt>Code files watched</dt><dd>${w.files}</dd><dt>Since the check before</dt><dd>${w.first ? 'First check — this list is now the baseline.' : `${w.changed} changed · ${w.added} new · ${w.removed} removed`}</dd></dl>
+        ${w.lists ? files('Changed', w.lists.changed) + files('New', w.lists.added) + files('Removed', w.lists.removed) : ''}` : '<p>Not checked yet. Press “Check now”.</p>'}</div></div>`;
+  };
+  try { draw(await api('/security')); } catch (e) { c.innerHTML = `<div class="card err">${esc(e.message)}</div>`; }
+  $('[data-chk]').onclick = async e => { e.target.disabled = true; try { await api('/security/check', {}); draw(await api('/security')); toast('Checked'); } catch (er) { toast(er.message); } e.target.disabled = false; };
 }
 function viewSoon(path) {
   const info = { '/editor': ['Website editor', 'A full-screen, drag-and-drop editor: add text, images, buttons, sections and forms, manage pages and menus, set site colours and fonts, edit for mobile, save drafts and publish.'],
@@ -514,7 +641,7 @@ async function customerReport(box, days, period) {
 }
 
 /* ---------- notification centre (bell): every staff event, newest first; tap one to open it ---------- */
-const NOTIF_TYPES = { requests: ['Quotes & bookings', '📝'], chat: ['Chat', '💬'], orders: ['Orders', '🛒'], invoices: ['Invoices & quotes', '💰'], agreements: ['Agreements', '✍️'], quotes: ['Price checks', '💲'], visits: ['Visitors', '👀'] };
+const NOTIF_TYPES = { members: ['Website members', '👤'], requests: ['Quotes & bookings', '📝'], chat: ['Chat', '💬'], orders: ['Orders', '🛒'], invoices: ['Invoices & quotes', '💰'], agreements: ['Agreements', '✍️'], security: ['Security', '🛡'], quotes: ['Price checks', '💲'], visits: ['Visitors', '👀'] };
 const ago = s => { const t = (Date.now() - new Date(s)) / 1000; if (t < 60) return 'just now'; if (t < 3600) return Math.floor(t / 60) + ' min ago'; if (t < 86400) return Math.floor(t / 3600) + ' h ago'; if (t < 7 * 86400) return Math.floor(t / 86400) + ' d ago'; return new Date(s).toLocaleDateString('en-CA', { month: 'short', day: 'numeric', year: 'numeric' }); };
 async function viewInbox(params) {
   const c = shell('Notifications', 'Satin Admin', '<div class="card empty">Loading…</div>', '/inbox');
@@ -642,6 +769,32 @@ async function viewInvoiceEdit(params) {
   const todo = params.get('do');
   if (todo && id) { history.replaceState(null, '', '#/invoices/edit?id=' + encodeURIComponent(id)); if (todo === 'dup') invAct('dup', c); if (todo === 'send' && can('invoices.edit')) sendInvoiceModal(c); }
 }
+/* Invoice overview at the top of an open invoice: who / status, progress steps, money tiles and a paid bar (River style). */
+function invHero(i) {
+  const k = calcInvoice(i, INVSET.taxes || []), paid = Math.max(0, (i.paid || 0) - (i.refunded || 0)), bal = Math.max(0, k.total - (i.paid || 0));
+  const cust = i.customer || {}, name = cust.name || cust.company || 'No customer yet', pct = k.total > 0 ? Math.min(100, Math.round((i.paid || 0) / k.total * 100)) : 0;
+  const isPaid = ['paid', 'refunded'].includes(i.status) || (k.total > 0 && bal === 0);
+  const pays = (i.payments || []).filter(p => p.kind !== 'refund').length;
+  const steps = [
+    ['Created', i.issueDate ? 'Issued ' + dlong(i.issueDate) : 'Draft', true],
+    ['Sent', i.sentAt ? dlong(i.sentAt) : 'Not sent yet', !!i.sentAt],
+    ['Viewed', i.viewedAt ? 'By customer ' + dlong(i.viewedAt) : 'Not opened yet', !!i.viewedAt],
+    ['Paid', isPaid ? money(i.paid || 0) + ' received' : (i.paid || 0) > 0 ? money(bal) + ' left' : money(k.total) + ' due', isPaid]];
+  const cur = steps.findIndex(s => !s[2]);
+  const tiles = [['Total', money(k.total), (i.items || []).length + ' line' + ((i.items || []).length === 1 ? '' : 's'), 'n'],
+    ['Paid', money(paid), pays ? pays + ' payment' + (pays === 1 ? '' : 's') : 'Nothing yet', 'g'],
+    ['Balance due', money(bal), i.dueDate ? 'Due ' + dlong(i.dueDate) : '', bal > 0 ? 'a' : 'g'],
+    i.nextDue && ['sent', 'partial', 'overdue'].includes(i.status) ? ['Next payment', money(i.nextDue.amount), (i.nextDue.label || '') + (i.nextDue.due ? ' · ' + dlong(i.nextDue.due) : ''), 'b'] : ['Payment plan', i.deposit?.items?.length ? i.deposit.items.length + ' payments' : 'Single payment', '', 'b']];
+  return `<section class="card inv-hero">
+    <div class="ih-top"><span class="avatar ih-av">${esc(initials(name))}</span><div class="ih-who"><div class="ih-name"><b>${esc(name)}</b><span class="ih-chip">#${esc(i.number)}</span>${invPill(i)}</div>
+      <small>${esc(i.title || 'Invoice')}${cust.email ? ' · ' + esc(cust.email) : ''}${i.dueDate ? ' · Due ' + esc(dlong(i.dueDate)) : ''}</small></div>
+      ${i.publicUrl ? `<a class="btn ghost sm ih-open" href="${esc(i.publicUrl)}" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>Open invoice</a>` : ''}</div>
+    <ol class="ih-steps">${steps.map(([t, sub, done], n) => `<li class="${done ? 'done' : n === cur ? 'cur' : ''}"><span class="ih-dot">${done ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>' : n + 1}</span><div><b>${t}</b><small>${esc(sub)}</small></div></li>`).join('')}</ol>
+    <div class="ih-tiles">${tiles.map(([l, v, sub, tone]) => `<div class="ih-tile t-${tone}"><small>${l}</small><b>${v}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</div>`).join('')}</div>
+    <div class="ih-bar" role="img" aria-label="${pct}% paid"><i style="--w:${pct}%"></i></div>
+    <div class="ih-legend"><span class="lg-p">Paid ${money(i.paid || 0)}</span><span class="lg-o">Owed ${money(bal)}</span>${i.refunded ? `<span>Refunded ${money(i.refunded)}</span>` : ''}</div>
+  </section>`;
+}
 function drawInvoice(c) {
   if (INV && INV.kind === 'quote') return drawQuote(c);
   if (!drawInvoice.mq) { drawInvoice.mq = matchMedia('(max-width:820px)'); drawInvoice.mq.addEventListener('change', () => { const cc = $('[data-content]'); if (INV && cc && cc.querySelector('.inv-doc,.wx')) { document.body.classList.remove('wx-inv'); drawInvoice(cc); } }); }
@@ -652,7 +805,7 @@ function drawInvoice(c) {
   $('[data-actions]').innerHTML = ro ? (i.id ? `<a class="btn ghost sm" href="${esc(i.publicUrl)}" target="_blank" rel="noopener">View / print</a>` : '') :
     `<a class="btn ghost sm" href="#/invoices">← All invoices</a> <button class="btn ghost sm" data-save>${i.id ? 'Save' : 'Save draft'}</button> ${i.id ? '<div class="more"><button class="btn ghost sm" data-more>More ▾</button><div class="menu" hidden></div></div>' : ''} <button class="btn sm" data-sendinv>${i.status === 'draft' ? 'Send invoice' : 'Resend'}</button>`;
   const cust = i.customer || {};
-  c.innerHTML = `${i.id ? `<div class="inv-status">${invPill(i)}${i.refunded ? `<span>${money(i.refunded)} refunded</span>` : ''}${i.nextDue && ['sent', 'partial', 'overdue'].includes(i.status) ? `<span>Next payment: ${esc(i.nextDue.label)} ${money(i.nextDue.amount)}${i.nextDue.due ? ' due ' + esc(dlong(i.nextDue.due)) : ''}</span>` : ''}${i.sentAt ? `<span>Sent ${esc(dlong(i.sentAt))}</span>` : ''}${i.viewedAt ? `<span>Viewed by customer ${esc(dlong(i.viewedAt))}</span>` : ''}${i.requestId ? `<span>From a website request</span>` : ''}</div>` : ''}
+  c.innerHTML = `${i.id ? invHero(i) : ''}${i.id ? `<div class="inv-status">${invPill(i)}${i.refunded ? `<span>${money(i.refunded)} refunded</span>` : ''}${i.nextDue && ['sent', 'partial', 'overdue'].includes(i.status) ? `<span>Next payment: ${esc(i.nextDue.label)} ${money(i.nextDue.amount)}${i.nextDue.due ? ' due ' + esc(dlong(i.nextDue.due)) : ''}</span>` : ''}${i.sentAt ? `<span>Sent ${esc(dlong(i.sentAt))}</span>` : ''}${i.viewedAt ? `<span>Viewed by customer ${esc(dlong(i.viewedAt))}</span>` : ''}${i.requestId ? `<span>From a website request</span>` : ''}</div>` : ''}
   <div class="card inv-doc"><fieldset ${ro ? 'disabled' : ''}>
     <div class="inv-head"><div class="inv-biz">${b.logo ? `<img src="${esc(b.logo)}" alt="">` : ''}<b>${esc(b.name)}</b><div>${esc(b.address)}</div><div>${esc(b.email)} · ${esc(b.phone)}</div>${b.taxNumber ? `<div>${esc(b.taxNumber)}</div>` : ''}${can('settings.edit') ? '<a href="#/invoices/settings" class="hint">Edit business info</a>' : ''}</div>
       <div class="inv-meta"><h2>Invoice #${esc(i.number)}</h2>
@@ -672,8 +825,8 @@ function drawInvoice(c) {
     <div class="inv-bottom"><div class="inv-notes"><label class="field"><span>Notes</span><textarea rows="3" data-f="notes" placeholder="e.g. Thanks for your business.">${esc(i.notes || '')}</textarea></label><label class="field"><span>Terms</span><textarea rows="3" data-f="terms" placeholder="e.g. Payment is due within 30 days.">${esc(i.terms || '')}</textarea></label></div>
       <div class="inv-totals" data-totals></div></div><div class="inv-sched" data-sched></div></fieldset></div>
     ${i.id ? `<div class="card" style="margin-top:18px"><h2>Payments & refunds ${ro ? '' : '<button class="btn ghost sm" style="float:right" data-pay>Record payment</button>'}</h2>${(i.payments || []).length ? `<table class="table pays"><thead><tr><th>Date</th><th>Method</th><th>Note</th><th class="num">Amount</th><th></th></tr></thead><tbody>${i.payments.map(p => { const left = p.amount - (p.refunded || 0); const edit = can('invoices.edit');
-      return p.kind === 'refund' ? `<tr class="refund"><td>${esc(dlong(p.date))}</td><td><span class="pill inv-refunded">Refund</span> ${esc(p.methodName)}${p.online ? ' <span class="pill online">Online</span>' : ''}</td><td>${esc(p.note || '')}<small>${esc(p.createdBy || '')}</small></td><td class="num"><b class="refund-t">−${money(-p.amount)}</b></td><td style="text-align:right">${ro || p.online ? '' : `<button class="linkbtn" data-delpay="${esc(p.id)}">Remove</button>`}</td></tr>`
-      : `<tr><td>${esc(dlong(p.date))}</td><td>${esc(p.methodName)}${p.online ? ' <span class="pill online">Online</span>' : ''}</td><td>${esc(p.note || '')}<small>${esc(p.createdBy || '')}</small></td><td class="num"><b>${money(p.amount)}</b>${p.refunded ? `<small>${money(p.refunded)} refunded</small>` : ''}</td><td style="text-align:right;white-space:nowrap">${edit && left > 0 ? `<button class="linkbtn" data-refund="${esc(p.id)}">Refund</button>` : ''}${ro || p.online ? '' : ` <button class="linkbtn" data-delpay="${esc(p.id)}">Remove</button>`}</td></tr>`; }).join('')}</tbody></table>` : '<div class="empty small">No payments recorded yet.</div>'}</div>` : ''}`;
+      return p.kind === 'refund' ? `<tr class="refund"><td>${esc(dlong(p.date))}</td><td><span class="pill inv-refunded">Refund</span> ${esc(p.methodName)}${p.online ? ' <span class="pill online">Online</span>' : ''}</td><td>${esc(p.note || '')}<small>${esc(p.createdBy || '')}</small></td><td class="num"><b class="refund-t">−${money(-p.amount)}</b></td><td style="text-align:right">${ro || p.online ? '' : `<button class="linkbtn" data-editpay="${esc(p.id)}">Edit</button> <button class="linkbtn" data-delpay="${esc(p.id)}">Remove</button>`}</td></tr>`
+      : `<tr><td>${esc(dlong(p.date))}</td><td>${esc(p.methodName)}${p.online ? ' <span class="pill online">Online</span>' : ''}</td><td>${esc(p.note || '')}<small>${esc(p.createdBy || '')}</small></td><td class="num"><b>${money(p.amount)}</b>${p.refunded ? `<small>${money(p.refunded)} refunded</small>` : ''}</td><td style="text-align:right;white-space:nowrap">${edit && left > 0 ? `<button class="linkbtn" data-refund="${esc(p.id)}">Refund</button>` : ''}${ro || p.online ? '' : ` <button class="linkbtn" data-editpay="${esc(p.id)}">Edit</button> <button class="linkbtn" data-delpay="${esc(p.id)}">Remove</button>`}</td></tr>`; }).join('')}</tbody></table>` : '<div class="empty small">No payments recorded yet.</div>'}</div>` : ''}`;
   // customer
   if (!ro) custPicker(c, i);
   c.querySelectorAll('[data-c]').forEach(el => el.oninput = () => { i.customer = { ...(i.customer || {}), [el.dataset.c]: el.value }; invDirty = true; });
@@ -688,6 +841,7 @@ function drawInvoice(c) {
   const sd = $('[data-sendinv]'); if (sd) sd.onclick = () => sendInvoiceModal(c);
   const pay = $('[data-pay]', c); if (pay) pay.onclick = () => paymentModal(c);
   c.querySelectorAll('[data-refund]').forEach(bt => bt.onclick = () => refundModal(c, i.payments.find(p => p.id === bt.dataset.refund)));
+  c.querySelectorAll('[data-editpay]').forEach(bt => bt.onclick = () => editPaymentModal(c, i.payments.find(p => p.id === bt.dataset.editpay)));
   c.querySelectorAll('[data-delpay]').forEach(bt => bt.onclick = () => confirmBox('Remove this entry?', 'The amounts paid and the balance due are recalculated.', async () => { try { const r = await api('/invoices/payment/delete', { paymentId: bt.dataset.delpay }); setInv(r.invoice); drawInvoice(c); toast('Payment removed'); } catch (e) { toast(e.message); } }));
   const more = $('[data-more]');
   if (more) {
@@ -747,7 +901,7 @@ function drawInvoiceM(c) {
   </section>
   ${i.id ? `<section class="wx-sec"><h3>Payments &amp; refunds</h3>${(i.payments || []).length ? i.payments.map(p => { const left = p.amount - (p.refunded || 0), rf = p.kind === 'refund';
       return `<div class="wx-pay"><div><b>${esc(p.methodName)}${rf ? ' · Refund' : ''}${p.online ? ' · Online' : ''}</b><small>${esc(dlong(p.date))}${p.note ? ' · ' + esc(p.note) : ''}</small>${p.refunded ? `<small>${money(p.refunded)} refunded</small>` : ''}</div><b class="${rf ? 'refund-t' : ''}">${rf ? '−' + money(-p.amount) : money(p.amount)}</b>
-        ${ro ? '' : `<span class="wx-pacts">${!rf && left > 0 ? `<button type="button" class="linkbtn" data-refund="${esc(p.id)}">Refund</button>` : ''}${p.online ? '' : `<button type="button" class="linkbtn" data-delpay="${esc(p.id)}">Remove</button>`}</span>`}</div>`; }).join('') : '<p class="hint">No payments recorded yet.</p>'}
+        ${ro ? '' : `<span class="wx-pacts">${!rf && left > 0 ? `<button type="button" class="linkbtn" data-refund="${esc(p.id)}">Refund</button>` : ''}${p.online ? '' : `<button type="button" class="linkbtn" data-editpay="${esc(p.id)}">Edit</button><button type="button" class="linkbtn" data-delpay="${esc(p.id)}">Remove</button>`}</span>`}</div>`; }).join('') : '<p class="hint">No payments recorded yet.</p>'}
     ${ro ? '' : '<button type="button" class="wx-add" data-pay><i>+</i>Record Payment</button>'}</section>` : ''}
   </div>`;
   if (ro) c.querySelectorAll('.wx input,.wx select,.wx textarea').forEach(el => el.disabled = true);
@@ -765,6 +919,7 @@ function drawInvoiceM(c) {
   on('[data-additem]', () => itemSheetM(c, -1));
   on('[data-pay]', () => paymentModal(c));
   c.querySelectorAll('[data-refund]').forEach(bt => bt.onclick = () => refundModal(c, i.payments.find(p => p.id === bt.dataset.refund)));
+  c.querySelectorAll('[data-editpay]').forEach(bt => bt.onclick = () => editPaymentModal(c, i.payments.find(p => p.id === bt.dataset.editpay)));
   c.querySelectorAll('[data-delpay]').forEach(bt => bt.onclick = () => confirmBox('Remove this entry?', 'The amounts paid and the balance due are recalculated.', async () => { try { const r = await api('/invoices/payment/delete', { paymentId: bt.dataset.delpay }); setInv(r.invoice); drawInvoice(c); toast('Payment removed'); } catch (e) { toast(e.message); } }));
   on('[data-next]', e => popMenu(e.currentTarget, [['send', i.status === 'draft' ? 'Send invoice' : 'Resend invoice'], ['save', i.id ? 'Save changes' : 'Save as draft'], ...(i.id ? invMenuItems(i).map(([k, l]) => [k, l, k === 'void' || k === 'del' ? 'danger' : '']) : [])], k => {
     if (k === 'send') sendInvoiceModal(c);
@@ -1048,9 +1203,29 @@ function paymentModal(c, after) {
   };
 }
 
+/** Correct a payment (or refund) that was entered by hand: amount, date, method, note. Online payments can't be edited. */
+function editPaymentModal(c, p) {
+  if (!p) return;
+  const rf = p.kind === 'refund', amt = Math.abs(p.amount);
+  const o = modal(`<header><h2>Edit ${rf ? 'refund' : 'payment'}</h2><button class="x" data-close>×</button></header><div data-msg></div>
+    <p style="margin-top:0;color:var(--mut)">Entered ${esc(dlong(p.date))} · ${esc(p.methodName)} · ${money(amt)}${p.createdBy ? ' · by ' + esc(p.createdBy) : ''}. To take it off the invoice completely, use “Remove” instead.</p>
+    <div class="grid g2"><label class="field"><span>Amount (CA$)</span><input name="amount" type="number" step="0.01" min="0.01" value="${(amt / 100).toFixed(2)}"></label><label class="field"><span>Date</span><input name="date" type="date" value="${esc(p.date)}"></label></div>
+    <label class="field"><span>Payment method</span><select name="method">${Object.entries(INVMETHODS).map(([k2, v]) => `<option value="${k2}"${k2 === p.method ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
+    <label class="field"><span>Note (optional)</span><input name="note" value="${esc(p.note || '')}" placeholder="e.g. e-Transfer reference"></label>
+    <div style="display:flex;gap:10px;justify-content:space-between;flex-wrap:wrap"><button class="btn ghost" data-rm style="color:var(--bad,#c62828)">Remove ${rf ? 'refund' : 'payment'}</button><span style="display:flex;gap:10px"><button class="btn ghost" data-close>Cancel</button><button class="btn" data-go>Save changes</button></span></div>`);
+  $('[data-rm]', o).onclick = () => { o.remove(); confirmBox('Remove this entry?', 'The amounts paid and the balance due are recalculated.', async () => { try { const r = await api('/invoices/payment/delete', { paymentId: p.id }); setInv(r.invoice); drawInvoice(c); toast('Payment removed'); } catch (e) { toast(e.message); } }); };
+  $('[data-go]', o).onclick = async e => {
+    e.target.disabled = true;
+    try {
+      const r = await api('/invoices/payment/update', { paymentId: p.id, amount: $('[name=amount]', o).value, date: $('[name=date]', o).value, method: $('[name=method]', o).value, note: $('[name=note]', o).value });
+      o.remove(); setInv(r.invoice); drawInvoice(c); toast(rf ? 'Refund updated' : 'Payment updated');
+    } catch (er) { $('[data-msg]', o).innerHTML = `<div class="err">${esc(er.message)}</div>`; e.target.disabled = false; }
+  };
+}
+
 function refundModal(c, p) {
   if (!p) return;
-  const left = p.amount - (p.refunded || 0), prov = p.provider === 'paypal' ? 'PayPal' : 'Square';
+  const left = p.amount - (p.refunded || 0), prov = p.provider === 'paypal' ? 'PayPal' : p.provider === 'stripe' ? 'Stripe (Affirm)' : 'Square';
   const o = modal(`<header><h2>Refund payment</h2><button class="x" data-close>×</button></header><div data-msg></div>
     <p style="margin-top:0;color:var(--mut)">${esc(dlong(p.date))} · ${esc(p.methodName)} · ${money(p.amount)}${p.refunded ? ` (${money(p.refunded)} already refunded)` : ''}</p>
     <div class="grid g2"><label class="field"><span>Refund amount (CA$)</span><input name="amount" type="number" step="0.01" min="0.01" max="${(left / 100).toFixed(2)}" value="${(left / 100).toFixed(2)}"></label><label class="field"><span>Date</span><input name="date" type="date" value="${todayISO()}"></label></div>
@@ -1272,6 +1447,135 @@ async function viewInvoiceSettings() {
 
 
 /* ---------- business info (structured data on every page) ---------- */
+/* ---------- Site theme (Dec 2026): Forest (green + cream) or Classic (red); one click switches the whole website ---------- */
+/* ---------- Pay link (Dec 2026): any amount, for anyone — makes a one-line invoice and gives its online payment link ---------- */
+/* Pay link: change amount, tax, payment steps, cancel or delete — right on the Pay link page */
+async function payLinkEdit(id, def, taxName, done) {
+  let g; try { g = await api('/invoices/get?id=' + encodeURIComponent(id)); } catch (e) { toast(e.message); return; }
+  const i = g.invoice, items = i.items || [], one = items.length === 1, it = items[0] || {};
+  const plan = (i.deposit && i.deposit.items) ? i.deposit.items : (i.deposit && i.deposit.type ? [{}, {}] : []);
+  const steps = plan.length >= 2 ? plan.length : 1, hasTax = (it.taxes || []).length > 0, paid = i.paid > 0;
+  const o = modal(`<header><h2>Change pay link ${esc(i.number)}</h2><button class="x" data-close>×</button></header>
+    <p class="hint" style="margin-top:0">${esc((i.customer && i.customer.name) || '')} · the customer's link stays the same and shows the new amount.${paid ? ' <b>Already paid: ' + money(i.paid) + '</b>' : ''}</p>
+    ${one ? `<label class="field"><span>What is it for?</span><input class="input" data-for maxlength="200" value="${esc(it.name || '')}"></label>
+    <div class="grid g2" style="gap:12px;align-items:end"><label class="field"><span>Amount before tax (CAD)</span><input class="input" data-amt inputmode="decimal" value="${(Number(it.price || 0) * (it.qty || 1) / 100).toFixed(2)}"></label>
+    <label style="display:flex;gap:8px;align-items:center;padding-bottom:12px"><input type="checkbox" data-tax ${hasTax ? 'checked' : ''} ${def.length ? '' : 'disabled'}> Add ${esc(taxName)}</label></div>`
+    : `<p>This link has several lines — change them in the <a href="#/invoices/edit?id=${esc(i.id)}">invoice editor</a>.</p>`}
+    <label class="field"><span>How the customer pays</span><select class="input" data-steps>
+      <option value="1"${steps === 1 ? ' selected' : ''}>All at once</option>
+      <option value="d"${steps === 2 && plan[0] && plan[0].type === 'percent' && plan[0].value !== 50 ? ' selected' : ''}>Deposit now + balance later</option>
+      ${[2, 3, 4, 6].map(n => `<option value="${n}"${steps === n && !(n === 2 && plan[0] && plan[0].value !== 50) ? ' selected' : ''}>${n} equal payments, monthly</option>`).join('')}
+    </select></label>
+    <label class="field" data-depw style="display:none"><span>Deposit (%)</span><input class="input" data-dep inputmode="decimal" value="${plan[0] && plan[0].type === 'percent' ? plan[0].value : 50}"></label>
+    <div class="confirm-acts" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><span>
+      <button class="btn ghost sm" type="button" data-void>Cancel link</button>
+      ${paid ? '' : '<button class="btn ghost sm" type="button" data-del style="color:#b42318">Delete</button>'}</span>
+      <span><button class="btn ghost" data-close>Close</button> <button class="btn" type="button" data-save>Save</button></span></div>`);
+  const $o = s => o.querySelector(s), st = $o('[data-steps]'), dw = $o('[data-depw]');
+  const sync = () => { dw.style.display = st.value === 'd' ? '' : 'none'; }; st.onchange = sync; sync();
+  const addMonths = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setMonth(d.getMonth() + n); return d.toISOString().slice(0, 10); };
+  $o('[data-save]').onclick = async () => {
+    const it2 = items.map(x => ({ name: x.name, description: x.description || '', qty: x.qty, price: (x.price || 0) / 100, taxes: x.taxes || [] }));
+    if (one) {
+      const amt = parseFloat(String($o('[data-amt]').value).replace(/[$,\s]/g, ''));
+      if (!(amt > 0)) { toast('Enter an amount greater than 0.'); return; }
+      it2[0] = { name: $o('[data-for]').value.trim() || it.name, description: it.description || '', qty: 1, price: Math.round(amt * 100) / 100, taxes: $o('[data-tax]').checked ? def : [] };
+    }
+    let deposit = {}, due = i.dueDate; const v = st.value, issue = i.issueDate;
+    if (v === 'd') { const p = parseFloat($o('[data-dep]').value); if (!(p > 0 && p < 100)) { toast('Deposit must be between 1 and 99%.'); return; }
+      deposit = { items: [{ label: 'Deposit', type: 'percent', value: p, due: '' }, { label: 'Balance', type: 'balance', value: 0, due: '' }] }; }
+    else if (v !== '1') { const n = +v, pc = Math.floor(10000 / n) / 100; due = addMonths(issue, n - 1) > due ? addMonths(issue, n - 1) : due;
+      deposit = { items: Array.from({ length: n }, (_, k) => k === n - 1 ? { label: 'Payment ' + n, type: 'balance', value: 0, due: '' } : { label: 'Payment ' + (k + 1), type: 'percent', value: pc, due: k === 0 ? '' : addMonths(issue, k) }) }; }
+    const b = $o('[data-save]'); b.disabled = true;
+    try {
+      await api('/invoices/save', { id: i.id, customer: i.customer, customerId: i.customerId, title: one ? it2[0].name : i.title, issueDate: issue, dueDate: due, salesRep: i.salesRep || '', items: it2,
+        discount: i.discount || {}, deposit, notes: i.notes || '', terms: i.terms || '' });
+      toast('Pay link updated'); o.remove(); done();
+    } catch (e) { toast(e.message); b.disabled = false; }
+  };
+  $o('[data-void]').onclick = () => confirmBox('Cancel pay link ' + i.number + '?', 'The customer can no longer pay with this link. It stays in Invoices as Void, with its payment history.', async () => {
+    try { await api('/invoices/void', { id: i.id }); toast('Link cancelled'); o.remove(); done(); } catch (e) { toast(e.message); } }, { yesLabel: 'Cancel link', danger: true });
+  const dl = $o('[data-del]');
+  if (dl) dl.onclick = () => confirmBox('Delete pay link ' + i.number + '?', 'The customer\'s link stops working and the invoice is removed. This cannot be undone.', async () => {
+    try { await api('/invoices/delete', { id: i.id }); toast('Deleted'); o.remove(); done(); } catch (e) { toast(e.message); } }, { danger: true, yesLabel: 'Delete' });
+}
+
+async function viewPayLink() {
+  const c = shell('Pay link', 'Sales', '<div class="card empty">Loading…</div>', '/pay-link');
+  let nw; try { nw = await api('/invoices/new'); } catch (e) { c.innerHTML = `<div class="card empty">${esc(e.message)}</div>`; return; }
+  const d = nw.invoice, set = nw.settings || {}, taxes = set.taxes || [], def = d.items[0].taxes || [];
+  const taxName = taxes.filter(t => def.includes(t.id)).map(t => t.name || t.label || t.id).join(' + ') || 'tax';
+  c.innerHTML = `<div class="card" style="max-width:640px">
+    <p style="margin:0 0 14px">Create a payment link for any amount and send it to the customer. They pay online (card, PayPal or Affirm — whatever is turned on in Payments). It is saved as an invoice, so you see it in <a href="#/invoices">Invoices</a> and it is marked paid automatically.</p>
+    <form data-f class="grid" style="gap:12px">
+      <label>Customer name *<input class="input" name="name" required minlength="2" maxlength="160" placeholder="e.g. John Smith"></label>
+      <div class="grid g2" style="gap:12px"><label>Email (optional)<input class="input" type="email" name="email" maxlength="254"></label>
+      <label>Phone (optional)<input class="input" name="phone" maxlength="40"></label></div>
+      <label>What is it for? *<input class="input" name="item" required maxlength="200" placeholder="e.g. Deposit — Ford Transit wrap"></label>
+      <div class="grid g2" style="gap:12px;align-items:end"><label>Amount (CAD) *<input class="input" name="amount" required inputmode="decimal" placeholder="0.00"></label>
+      <label style="display:flex;gap:8px;align-items:center;padding-bottom:10px"><input type="checkbox" name="tax" ${def.length ? 'checked' : 'disabled'}> Add ${esc(taxName)}</label></div>
+      <div><button class="btn" type="submit">Create pay link</button></div>
+    </form><div data-out style="margin-top:16px"></div></div>
+    <div class="card" style="margin-top:14px"><h2 style="margin-top:0">Links you sent</h2><p class="hint" style="margin-top:-4px">Edit a link to change the amount, add or remove tax, or split it into a deposit and payments — the customer's link stays the same and shows the new amount.</p><div data-list><div class="empty">Loading…</div></div></div>`;
+  const list = c.querySelector('[data-list]');
+  const loadList = async () => {
+    try {
+      const j = await api('/invoices'); const rows = (j.invoices || []).filter(i => i.status !== 'void' && i.status !== 'draft').slice(0, 25);
+      list.innerHTML = rows.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>#</th><th>Customer</th><th>For</th><th>Total</th><th>Paid</th><th>Status</th><th></th></tr></thead><tbody>${rows.map(i => `<tr>
+        <td>${esc(i.number)}</td><td>${esc((i.customer && i.customer.name) || '')}</td><td>${esc(i.title || '')}</td><td>${money(i.total)}</td><td>${money(i.paid)}</td><td><span class="pill ${i.status === 'paid' ? 'confirmed' : i.status === 'overdue' ? 'cancelled' : 'contacted'}">${esc(invLabel(i))}</span></td>
+        <td style="white-space:nowrap"><button class="btn ghost sm" type="button" data-ed="${esc(i.id)}">Change</button> <button class="btn ghost sm" type="button" data-cp="${esc(i.id)}">Copy link</button>
+        ${i.paid > 0 ? '' : `<button class="btn ghost sm" type="button" data-del="${esc(i.id)}" data-num="${esc(i.number)}">Delete</button>`}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No links yet.</div>';
+      list.querySelectorAll('[data-ed]').forEach(b => b.onclick = () => payLinkEdit(b.dataset.ed, def, taxName, loadList));
+      list.querySelectorAll('[data-cp]').forEach(b => b.onclick = async () => { try { const g = await api('/invoices/get?id=' + encodeURIComponent(b.dataset.cp)); await navigator.clipboard.writeText(g.publicUrl); toast('Link copied'); } catch (e) { toast(e.message); } });
+      list.querySelectorAll('[data-del]').forEach(b => b.onclick = () => confirmBox('Delete pay link ' + b.dataset.num + '?', 'The customer\'s link will stop working and the invoice is removed. This cannot be undone.', async () => {
+        try { await api('/invoices/delete', { id: b.dataset.del }); toast('Deleted'); loadList(); } catch (e) { toast(e.message); } }, { danger: true, yesLabel: 'Delete' }));
+    } catch (e) { list.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+  };
+  loadList();
+  const f = c.querySelector('[data-f]'), out = c.querySelector('[data-out]');
+  f.onsubmit = async ev => {
+    ev.preventDefault();
+    const amt = parseFloat(String(f.amount.value).replace(/[$,\s]/g, ''));
+    if (!(amt > 0) || amt > 1000000) { toast('Enter an amount greater than 0.'); return; }
+    const b = f.querySelector('button[type=submit]'); b.disabled = true;
+    try {
+      const r = await api('/invoices/save', { customer: { name: f.name.value.trim(), company: '', email: f.email.value.trim(), phone: f.phone.value.trim(), address: '' }, customerId: null,
+        title: f.item.value.trim(), issueDate: d.issueDate, dueDate: d.dueDate, salesRep: (ME && ME.name) || '', items: [{ name: f.item.value.trim(), description: '', qty: 1, price: Math.round(amt * 100) / 100, taxes: f.tax.checked ? def : [] }],
+        discount: {}, deposit: {}, notes: d.notes || '', terms: d.terms || '', finalize: true });
+      const url = r.publicUrl, inv = r.invoice || {}, total = inv.total != null ? money(inv.total) : '$' + amt.toFixed(2);
+      const msg = `Hi ${f.name.value.trim()}, here is your Satin Graphic payment link for ${f.item.value.trim()} (${total}): ${url}`;
+      const ph = f.phone.value.replace(/\D/g, ''), wa = 'https://wa.me/' + (ph.length === 10 ? '1' + ph : ph) + '?text=' + encodeURIComponent(msg);
+      out.innerHTML = `<div class="card" style="background:#f3f7f1;border:1px solid #cfe0c8"><b>Pay link ready — ${esc(total)}</b> <span class="hint">Invoice ${esc(inv.number || '')}</span>
+        <div class="copy" style="margin-top:10px"><input class="input" readonly value="${esc(url)}"><button class="btn ghost sm" type="button" data-copy>Copy</button></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><a class="btn ghost sm" href="${esc(wa)}" target="_blank" rel="noopener">Send on WhatsApp</a>
+        ${f.email.value.trim() ? '<button class="btn ghost sm" type="button" data-mail>Email it to ' + esc(f.email.value.trim()) + '</button>' : ''}
+        <a class="btn ghost sm" href="${esc(url)}" target="_blank" rel="noopener">Open the pay page</a></div></div>`;
+      out.querySelector('[data-copy]').onclick = () => { navigator.clipboard.writeText(url); toast('Link copied'); };
+      const m = out.querySelector('[data-mail]');
+      if (m) m.onclick = async () => { m.disabled = true; try { const s = await api('/invoices/send', { id: inv.id, to: f.email.value.trim() }); toast(s.emailed ? 'Emailed' : 'Saved, but the email could not be sent'); } catch (e) { toast(e.message); } finally { m.disabled = false; } };
+      f.reset(); if (def.length) f.tax.checked = true; loadList();
+    } catch (e) { toast(e.message); } finally { b.disabled = false; }
+  };
+}
+
+async function viewSiteTheme() {
+  const c = shell('Site theme (colours)', 'Website', '<div class="card empty">Loading…</div>', '/site-theme');
+  let cur = 'forest';
+  try { const j = await (await fetch('/site-theme.json?t=' + Date.now(), { cache: 'no-store' })).json(); if (j && j.theme === 'classic') cur = 'classic'; } catch {}
+  const opt = (k, name, sub, sw) => `<button type="button" class="card" data-theme="${k}" style="text-align:left;cursor:pointer;padding:18px;border:2px solid ${cur === k ? '#2f4a35' : 'transparent'}">
+      <div style="display:flex;gap:6px;margin-bottom:12px">${sw.map(x => `<i style="width:34px;height:34px;border-radius:50%;background:${x};border:1px solid #0002;display:block"></i>`).join('')}</div>
+      <b style="font-size:16px">${name}</b> ${cur === k ? '<span class="pill confirmed">On the website now</span>' : ''}<p class="hint" style="margin:6px 0 0">${sub}</p></button>`;
+  c.innerHTML = `<div class="card"><p style="margin:0">Choose the colours of the public website. The change shows for every visitor right away (phones can take up to 10 minutes). Nothing else on the site changes — you can switch back any time.</p></div>
+    <div class="grid g2" style="margin-top:14px">${opt('forest', 'Forest — green & cream', 'Dark forest green, cream and sage. Anton + Inter fonts. Logo in cream.', ['#151a16', '#eee7d6', '#a9c29a', '#c08b3f'])}
+    ${opt('classic', 'Classic — red', 'The previous colours: white, navy and Satin red, with the red logo.', ['#ffffff', '#172335', '#ED1C24', '#f3f5f8'])}</div><p class="hint" data-msg style="margin-top:12px"></p>`;
+  c.querySelectorAll('[data-theme]').forEach(b => b.onclick = async () => {
+    const t = b.dataset.theme; if (t === cur) return;
+    const m = c.querySelector('[data-msg]'); m.textContent = 'Saving…';
+    try { await api('/site-theme', { theme: t }); toast(t === 'forest' ? 'Website is now Forest (green & cream)' : 'Website is now Classic (red)'); viewSiteTheme(); }
+    catch (e) { m.textContent = ''; toast(e.message); }
+  });
+}
+
 async function viewBusiness() {
   const c = shell('Business info & SEO', 'Website', '<div class="card empty">Loading…</div>', '/business');
   const { business: b } = await api('/site/business');
@@ -1339,7 +1643,8 @@ async function boot(to) {
   try {
     const me = await api('/me');
     if (!me.user) { ME = null; return /^#\/(join|reset|forgot)/.test(location.hash) ? route() : viewLogin(me.setupNeeded); }
-    ME = { ...me.user, roleName: me.roleName }; CSRF = me.csrf; PERMS = me.permissions; STATUSES = me.statuses;
+    ME = { ...me.user, roleName: me.roleName, need2fa: !!me.twofaRequired && !me.user.twofa }; CSRF = me.csrf; PERMS = me.permissions; STATUSES = me.statuses;
+    if (ME.need2fa) return viewForce2fa();
   } catch (e) { app.innerHTML = `<div class="auth"><div class="auth-card"><h1>${navigator.onLine === false ? 'You are offline' : 'Admin unavailable'}</h1><p>${navigator.onLine === false ? 'Reconnect to the internet, then reopen the app.' : esc(e.message)}</p><button class="btn" onclick="location.reload()">Try again</button></div></div>`; return; }
   if (to) { if (location.hash !== '#' + to) { go(to); return; } }
   route();
@@ -1351,6 +1656,7 @@ async function route() {
   if (m) return viewJoin(m[2], m[1] === 'reset');
   if (path === '/forgot') return viewForgot();
   if (!ME) { const me = await api('/me').catch(() => ({})); if (!me.user) return viewLogin(me.setupNeeded); return boot(); }
+  if (ME.need2fa) return viewForce2fa();
   if (path === '/login') return go('/');
   const nav = NAV.find(n => n.path === path) || (path.startsWith('/catalog') ? NAV.find(n => n.path === '/catalog') : path.startsWith('/chat') ? NAV.find(n => n.path === '/chat') : path.startsWith('/portfolio') ? NAV.find(n => n.path === '/portfolio') : path.startsWith('/agreements') ? NAV.find(n => n.path === '/agreements') : null);
   if (nav && nav.perm && !can(nav.perm)) return denied();
@@ -1359,6 +1665,7 @@ async function route() {
     if (path === '/requests') return viewRequests(params);
     if (path === '/quotes') return viewQuotes(params);
     if (path === '/quotes/edit') return can('invoices.view') ? viewQuoteEdit(params) : denied();
+    if (path === '/pay-link') return can('invoices.edit') ? viewPayLink() : denied();
     if (path === '/invoices') return viewInvoices(params);
     if (path === '/invoices/edit') return can('invoices.view') ? viewInvoiceEdit(params) : denied();
     if (path === '/invoices/settings') return can('invoices.edit') && can('settings.edit') ? viewInvoiceSettings() : denied();
@@ -1366,9 +1673,11 @@ async function route() {
     if (path === '/web-members') { if (!window.SatinDesigns) throw new Error('This page could not load. Refresh the page.'); return can('invoices.view') ? window.SatinDesigns.route(path, params) : denied(); }
     if (path === '/designs') { if (!window.SatinDesigns) throw new Error('This page could not load. Refresh the page.'); return window.SatinDesigns.route(path, params); }
     if (path === '/customer-login') { if (!window.SatinCustLogin) throw new Error('This page could not load. Refresh the page.'); return window.SatinCustLogin.route(path, params); }
+    if (path === '/site-theme') return can('settings.edit') ? viewSiteTheme() : denied();
     if (path === '/business') return viewBusiness();
     if (path === '/members') return viewMembers();
     if (path === '/activity') return viewActivity();
+    if (path === '/security') return can('members.manage') ? viewSecurity() : denied();
     if (path === '/account') return viewAccount();
     if (path === '/inbox') return viewInbox(params);
     if (['/sales', '/website', '/more'].includes(path)) { if (!window.SatinPWA) throw new Error('This page could not load. Refresh the page.'); return window.SatinPWA.hub(path); }
@@ -1379,6 +1688,8 @@ async function route() {
     if (['/orders', '/payments', '/templates', '/coupons'].includes(path)) { if (!window.SatinShop) throw new Error('This page could not load. Refresh the page.'); return window.SatinShop.route(path, params); }
     if (path === '/chat' || path.startsWith('/chat/')) { if (!window.SatinChat) throw new Error('Live chat could not load. Refresh the page.'); return window.SatinChat.route(path, params); }
     if (path === '/agreements' || path.startsWith('/agreements/')) { if (!window.SatinEsign) throw new Error('This page could not load. Refresh the page.'); return window.SatinEsign.route(path, params); }
+    if (path === '/models3d') { if (!window.SatinModels3D) throw new Error('This page could not load. Refresh the page.'); return window.SatinModels3D.route(path, params); }
+    if (path === '/apparel-products') { if (!window.SatinApparelProducts) throw new Error('This page could not load. Refresh the page.'); return window.SatinApparelProducts.route(path, params); }
     if (path === '/portfolio' || path.startsWith('/portfolio/')) { if (!window.SatinPortfolio) throw new Error('This page could not load. Refresh the page.'); return window.SatinPortfolio.route(path, params); }
     if (path === '/catalog' || path.startsWith('/catalog/')) { if (!window.SatinCatalog) throw new Error('The catalog could not load. Refresh the page.'); return window.SatinCatalog.route(path, params); }
     go('/');

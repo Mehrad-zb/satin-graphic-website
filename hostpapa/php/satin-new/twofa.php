@@ -8,7 +8,7 @@ function twofa_db(): void {
     static $done = false; if ($done) return; $done = true;
     $pdo = adb();
     $cols = array_column($pdo->query('PRAGMA table_info(admin_users)')->fetchAll(), 'name');
-    foreach (['totp_secret' => 'TEXT', 'totp_pending' => 'TEXT', 'totp_step' => 'INTEGER NOT NULL DEFAULT 0'] as $c => $t)
+    foreach (['totp_secret' => 'TEXT', 'totp_pending' => 'TEXT', 'totp_step' => 'INTEGER NOT NULL DEFAULT 0', 'mail_code' => 'TEXT', 'mail_code_exp' => 'INTEGER NOT NULL DEFAULT 0'] as $c => $t)
         if (!in_array($c, $cols, true)) $pdo->exec("ALTER TABLE admin_users ADD COLUMN $c $t");
 }
 

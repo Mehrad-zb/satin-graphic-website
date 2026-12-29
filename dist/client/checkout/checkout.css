@@ -109,3 +109,144 @@ fieldset [data-billing-fields]{margin-top:14px}
 .rate-tag{display:inline-block;margin-top:10px;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#53627a;background:#e9eef5;border-radius:999px;padding:3px 10px}
 .linkish{border:0;background:none;padding:0;font:inherit;color:#bc0043;text-decoration:underline;cursor:pointer}
 @media(max-width:620px){.mode-grid{grid-template-columns:1fr;gap:12px}.mode-body{padding:16px;gap:14px}.mode-icon{width:46px;height:46px;border-radius:12px}}
+
+/* ---- checkout look v3 (Nov 2026): softer cards, clearer steps, two payment groups ---- */
+.panel,.summary{border-color:#e4e9f0;border-radius:16px;box-shadow:0 1px 2px #1723370a,0 10px 30px -12px #1723371f}
+.steps{border:0;background:transparent;gap:10px;overflow:visible}
+.steps button{background:#fff;border:1px solid #e4e9f0;border-radius:12px;padding:14px 16px;transition:border-color .15s}
+.steps button:hover:not(:disabled){border-color:#c9d3e0}
+.steps .active button{background:#fff;border-color:var(--accent);color:#172337;box-shadow:0 0 0 3px #d7004d14}
+.step-number{background:#f3f5f8;border-color:transparent;font-size:13px}
+.btn{border-radius:10px;transition:filter .15s,transform .05s}
+.btn:active:not(:disabled){transform:translateY(1px)}
+.btn:hover:not(:disabled):not(.secondary){filter:brightness(1.12)}
+.btn.secondary:hover:not(:disabled){border-color:#b9c4d3}
+.summary-total.grand{font-size:19px}
+.rate{border-radius:12px;transition:border-color .15s}
+.rate:hover{border-color:#c9d3e0}
+
+/* payment step */
+.pay-panel>h2{margin-bottom:16px}
+.pay-review{background:#f8fafc;border-color:#e4e9f0;border-radius:12px}
+.pay-panel .consent{background:#fff7fa;border:1px solid #f6d3e0;border-radius:12px;padding:14px 16px;margin-top:16px;font-size:13.5px;line-height:1.5}
+.pay-panel .consent:has(input:checked){background:#f3fbf6;border-color:#bfe3cc}
+.pay-card{border-color:#e4e9f0;border-radius:16px;padding:22px 24px;box-shadow:none;background:#fff;margin-top:18px}
+.pay-card-head{margin-bottom:14px}
+.pay-card-head h3{display:flex;align-items:center;gap:8px;font-size:17px}
+.pay-card-head h3 svg{color:#2f8f57}
+.pay-wallets{gap:10px;margin-bottom:12px}
+.pay-wallets:not(:has(#sq-google-pay:not([hidden]),#sq-apple-pay:not([hidden]))){display:none}
+.pay-wallets .pay-or{margin:6px 0 0}
+#sq-google-pay,#sq-apple-pay,.apple-pay-button{border-radius:10px;overflow:hidden}
+.sq-card{min-height:50px}
+.pay-card .btn.pay-btn{border-radius:12px;padding:16px 22px;font-size:16.5px;box-shadow:0 8px 18px -8px #d7004d99}
+.secure-note{color:#4d7a60}
+/* second group: Afterpay, Affirm, PayPal */
+.pay-later-list{display:grid;gap:16px}
+.pay-later:not(:has(.affirm-wrap,.pay-paypal)):has([data-afterpay][hidden]){display:none}
+.pay-later .afterpay-wrap{gap:6px}
+.pay-later .afterpay-msg{margin-top:0}
+.afterpay-button,.afterpay-button>*{border-radius:10px;overflow:hidden}
+.affirm-wrap{display:grid;gap:8px}
+.affirm-btn{display:flex;align-items:center;justify-content:center;width:100%;min-height:48px;padding:10px 16px;border:0;border-radius:10px;background:#4a4af4;color:#fff;cursor:pointer;transition:background .15s,box-shadow .15s}
+.affirm-btn:hover:not(:disabled){background:#3a3ad8;box-shadow:0 6px 16px -6px #4a4af499}
+.affirm-main{display:flex;align-items:center;gap:9px;font-weight:600;font-size:15px;line-height:1}
+.affirm-main img{height:24px;width:auto;display:block;margin-top:-4px}
+.affirm-msg{font-size:13px;color:var(--muted);text-align:center;min-height:18px}
+.affirm-msg.live .affirm-fallback{display:none}
+.affirm-msg>div{display:flex;justify-content:center}
+.pay-later .pay-paypal{border:0;padding:0;border-radius:0;background:none}
+.pay-panel .actions{margin-top:22px}
+@media(max-width:520px){.pay-card{padding:16px;border-radius:14px}.steps{gap:6px}.steps button{padding:11px 10px;font-size:13px}.affirm-main{font-size:14px}}
+
+/* ---- checkout v4 (Nov 2026): quick pay row, "Pay by card" with live card visual, pay over time pair, pointer on errors ---- */
+.pay-later .pay-card-head h3,.pay-now .pay-card-head h3{font-size:17px}
+.quick-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;align-items:start}
+.quick-row .pay-wallets,.quick-row .pay-paypal,.quick-row .paypal-host{display:contents}
+.quick-row #sq-google-pay,.quick-row #sq-apple-pay{min-height:48px}
+.quick-row .pp-msg,.quick-row .pay-error{grid-column:1/-1}
+.quick-row .paypal-host>*{min-width:0}
+.quick-row .sq-loading{min-height:48px}
+.card-toggle{display:flex;align-items:center;gap:14px;width:100%;margin-top:12px;padding:14px 16px;border:1.5px solid #dce3ed;border-radius:12px;background:#fff;color:#172337;text-align:left;font:inherit;cursor:pointer;transition:border-color .15s,box-shadow .15s,background .15s}
+.card-toggle:hover{border-color:#b9c4d3;background:#fafbfd}
+.card-toggle.open{border-color:#172337;box-shadow:0 0 0 3px #17233712}
+.ct-ico{display:grid;place-items:center;width:42px;height:42px;border-radius:10px;background:#f1f4f9;color:#172337;flex:none}
+.ct-txt{flex:1;display:grid;gap:1px}.ct-txt b{font-size:15.5px}.ct-txt small{font-size:12.5px;color:var(--muted)}
+.ct-chev{width:10px;height:10px;border-right:2px solid #63728b;border-bottom:2px solid #63728b;transform:rotate(45deg);transition:transform .25s;margin:0 6px 4px}
+.card-toggle.open .ct-chev{transform:rotate(-135deg);margin-bottom:-4px}
+.card-pane{display:grid;grid-template-rows:0fr;transition:grid-template-rows .4s cubic-bezier(.2,.8,.2,1),opacity .3s;opacity:0}
+.card-pane.open{grid-template-rows:1fr;opacity:1}
+.card-pane>.card-pane-in{overflow:hidden;min-height:0}
+.card-pane-in{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:26px;align-items:center}
+.card-pane.open .card-pane-in{padding-top:20px}
+.cc-stage{position:relative;perspective:1200px;display:grid;justify-items:center;gap:14px;padding:6px 0}
+.cc{position:relative;width:100%;max-width:330px;aspect-ratio:1.586;transform-style:preserve-3d;transition:transform .7s cubic-bezier(.3,.8,.3,1);transform:rotateY(-8deg) rotateX(4deg)}
+.cc.flip{transform:rotateY(180deg)}
+.cc-face{position:absolute;inset:0;border-radius:16px;backface-visibility:hidden;-webkit-backface-visibility:hidden;color:#fff;overflow:hidden;background:linear-gradient(135deg,#1d2b5c 0%,#14204a 45%,#0b1230 100%);box-shadow:0 22px 40px -18px #0b1230cc,inset 0 1px 0 #ffffff22}
+.cc-face::before{content:"";position:absolute;inset:0;background:radial-gradient(90% 70% at 85% 0%,#d7004d55,transparent 60%),radial-gradient(70% 60% at 0% 100%,#4a6cf733,transparent 60%)}
+.cc-front{padding:18px 20px;display:flex;flex-direction:column;justify-content:space-between}
+.cc-top{position:relative;display:flex;align-items:center;gap:10px}
+.cc-chip{width:38px;height:28px;border-radius:6px;background:linear-gradient(135deg,#f6d77b,#c9a13a);box-shadow:inset 0 0 0 1px #00000022}
+.cc-nfc{font-size:13px;letter-spacing:-3px;opacity:.7;transform:scaleY(1.3)}
+.cc-brand{margin-left:auto;font-weight:800;font-style:italic;font-size:19px;letter-spacing:.02em}
+.cc-num{position:relative;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:19px;letter-spacing:.12em;opacity:.8;transition:opacity .2s,text-shadow .2s}
+.cc-bot{position:relative;display:flex;justify-content:space-between;gap:12px}
+.cc-bot small{display:block;font-size:9px;letter-spacing:.14em;text-transform:uppercase;opacity:.6}
+.cc-bot b{font-size:13px;letter-spacing:.06em;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:190px;display:block;opacity:.85}
+.cc-mark{position:absolute;right:20px;bottom:-1px;font-size:7.5px;letter-spacing:.2em;opacity:.35}
+.cc[data-focus=cardNumber] .cc-num,.cc.ok-cardNumber .cc-num{opacity:1;text-shadow:0 0 12px #ffffff88}
+.cc[data-focus=expirationDate] .cc-exp b,.cc.ok-expirationDate .cc-exp b{opacity:1;text-shadow:0 0 10px #ffffff88}
+.cc.ok-cardNumber .cc-num::after{content:" ✓";color:#7ee2a8}
+.cc-back{transform:rotateY(180deg)}
+.cc-strip{position:absolute;left:0;right:0;top:22px;height:40px;background:#05081a}
+.cc-cvv{position:absolute;left:20px;right:20px;top:78px;display:flex;align-items:center;justify-content:flex-end;gap:10px;height:34px;padding:0 12px;border-radius:6px;background:repeating-linear-gradient(90deg,#f3f3f3 0 6px,#e6e6e6 6px 12px);color:#172337}
+.cc-cvv span{font-size:10px;letter-spacing:.14em;opacity:.6}.cc-cvv b{font-family:ui-monospace,Menlo,monospace;font-size:16px;letter-spacing:.2em}
+.cc-back p{position:absolute;left:20px;right:20px;bottom:14px;margin:0;font-size:9.5px;line-height:1.4;opacity:.6}
+.cc.err .cc-face{box-shadow:0 22px 40px -18px #0b1230cc,0 0 0 2px #ff4d7d}
+.cc-status{margin:0;font-size:14px;font-weight:600;color:#172337;opacity:0;transition:opacity .3s;min-height:20px}
+.cc-name{display:grid;gap:5px;margin-bottom:12px}
+.cc-name span{font-size:13px;font-weight:600;color:#344561}
+.cc-name input{border:1px solid #dce3ed;border-radius:9px;padding:12px 13px;font-size:16px;color:#172337;outline:0}
+.cc-name input:focus{border-color:#172337}
+/* processing: the card moves forward and glows while Square confirms */
+.pay-now.processing .cc{transform:translateY(-4px) scale(1.04) rotateY(0) rotateX(0)}
+.pay-now.processing .cc-face{animation:cc-glow 1.6s ease-in-out infinite}
+.pay-now.processing .cc-status{opacity:1}
+.pay-now.processing .cc-form{opacity:.45;pointer-events:none;transition:opacity .3s}
+@keyframes cc-glow{0%,100%{box-shadow:0 0 0 0 #d7004d00,0 22px 40px -18px #0b1230cc}50%{box-shadow:0 0 34px 6px #d7004d66,0 22px 40px -18px #0b1230cc}}
+/* pay over time: Afterpay and Affirm side by side */
+.later-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;align-items:start}
+.later-grid .afterpay-wrap{display:grid;gap:8px}
+.later-grid .afterpay-wrap[hidden]{display:none}
+.later-grid .afterpay-msg{font-size:13px;text-align:center;margin:0}
+.pay-later:not(:has(.affirm-wrap)):has([data-afterpay][hidden]){display:none}
+/* pointer on what stopped the payment */
+.need{animation:need-shake .45s;outline:2px solid #d7004d;outline-offset:3px;border-radius:12px}
+.need-bubble{position:relative;width:max-content;max-width:100%;margin:10px 0 10px;padding:9px 13px;border-radius:10px;background:#d7004d;color:#fff;font-size:13.5px;font-weight:600;box-shadow:0 10px 24px -10px #d7004daa;animation:need-in .25s ease-out}
+.need-bubble::after{content:"";position:absolute;left:22px;bottom:-6px;width:12px;height:12px;background:#d7004d;transform:rotate(45deg);border-radius:2px}
+@keyframes need-shake{0%,100%{transform:none}20%{transform:translateX(-6px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(3px)}}
+@keyframes need-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+/* confirmation tick */
+.ok-check{width:66px;height:66px;margin:0 auto 14px}
+.ok-check svg{width:100%;height:100%;fill:none;stroke:#2f8f57;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.ok-check circle{stroke-dasharray:151;stroke-dashoffset:151;animation:ok-draw .6s ease-out forwards}
+.ok-check path{stroke-dasharray:36;stroke-dashoffset:36;animation:ok-draw .35s .5s ease-out forwards}
+@keyframes ok-draw{to{stroke-dashoffset:0}}
+@media(max-width:760px){.card-pane-in{grid-template-columns:1fr;gap:16px}.cc{max-width:300px}.cc-num{font-size:17px}}
+@media(prefers-reduced-motion:reduce){.cc,.card-pane,.ct-chev{transition:none}.need,.need-bubble,.pay-now.processing .cc-face{animation:none}}
+.cc-form .secure-note{justify-content:flex-start;text-align:left;align-items:flex-start}.cc-form .secure-note svg{flex:none;margin-top:2px}
+
+/* v4.1: every payment button the same height (48px) and aligned in rows; messages centred under their button */
+.quick-row,.later-grid{align-items:start}
+#sq-google-pay{height:48px}
+#sq-google-pay .gpay-card-info-container-fill,#sq-google-pay button.gpay-card-info-container,#sq-google-pay iframe,#sq-google-pay .gpay-button-fill{height:48px!important;min-height:48px!important}
+#sq-google-pay button{border-radius:10px!important}
+.quick-row .paypal-host>div{height:48px;overflow:hidden;border-radius:10px}
+#afterpay-button{height:48px;display:flex;align-items:center;justify-content:center;background:#000;border-radius:10px;overflow:hidden}
+#afterpay-button>*{width:100%}
+.affirm-btn{min-height:48px;height:48px;padding:0 16px}
+.later-grid .afterpay-msg,.affirm-msg{font-size:13px;line-height:1.35;text-align:center;min-height:36px}
+.later-grid .afterpay-wrap{gap:8px}
+.cc-form .pay-btn{margin-top:4px}
+#afterpay-messaging{display:none!important}
+.afterpay-wrap afterpay-messaging-placement{display:flex;justify-content:center;text-align:center;font-size:13px}

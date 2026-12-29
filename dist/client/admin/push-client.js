@@ -44,7 +44,8 @@ async function disable(api) {
 async function setPrefs(api, prefs) {
   const reg = await register(); const sub = reg && await reg.pushManager.getSubscription();
   if (!sub) throw new Error('Turn notifications on for this device first.');
-  return api('/push/prefs', { endpoint: sub.endpoint, prefs });
+  // the server forgot this phone (expired on the push service, or removed): register it again with the chosen events
+  return api('/push/prefs', { endpoint: sub.endpoint, prefs }).catch(e => { if (!/not subscribed/i.test(String(e && e.message))) throw e; return api('/push/subscribe', { subscription: sub.toJSON(), prefs }); });
 }
 /** Re-sends the current subscription after the browser rotated it (service worker asks via postMessage). */
 async function resync(api) { try { const reg = await register(); const sub = reg && await reg.pushManager.getSubscription(); if (sub && Notification.permission === 'granted') await api('/push/subscribe', { subscription: sub.toJSON() }); } catch {} }
@@ -54,6 +55,6 @@ let installEvt = null;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; document.dispatchEvent(new Event('satin-installable')); });
 async function install() { if (!installEvt) return false; installEvt.prompt(); const r = await installEvt.userChoice.catch(() => null); installEvt = null; return r && r.outcome === 'accepted'; }
 window.SatinPush = { supported, register, state, enable, disable, setPrefs, resync, appBadge, install, canInstall: () => !!installEvt, standalone, ios,
-  EVENTS: { chat: 'New website chat messages', orders: 'New online orders and payments', requests: 'New quote and booking requests', invoices: 'Invoice payments', quotes: 'Customers checking a price (once per visitor and product a day)', visits: 'New website visitors (once per visitor a day)', agreements: 'Agreements signed or declined (e-sign)', security: 'Security warnings and website file changes' } };
+  EVENTS: { members: 'New website accounts and reseller applications', chat: 'New website chat messages', orders: 'New online orders and payments', requests: 'New quote and booking requests', invoices: 'Invoice payments', quotes: 'Customers checking a price (once per visitor and product a day)', visits: 'New website visitors (once per visitor a day)', agreements: 'Agreements signed or declined (e-sign)', security: 'Security warnings and website file changes' } };
 register();
 })();

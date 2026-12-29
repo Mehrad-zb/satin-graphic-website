@@ -22,25 +22,32 @@ function amountOf(el) {
   return m ? Math.round(parseFloat(m[1].replace(/,/g, '')) * 100) : 0;
 }
 
+// the shown price even when it is not payable online (vehicle wraps are invoiced later; Affirm is offered on the invoice)
+function shownAmount(el) {
+  if (!el) return 0;
+  const b = el.querySelector('b') || el, m = (b.textContent || '').replace(/\s/g, '').match(/\$([\d,]+\.\d{2})/);
+  return m ? Math.round(parseFloat(m[1].replace(/,/g, '')) * 100) : 0;
+}
+
 export async function mountPayMessaging(box, o = {}) {
   if (!box || box._payMsg) return;
   box._payMsg = true;
   const cfg = await config();
-  if (!cfg.square && !cfg.paypal) return;
+  if (!cfg.square && !cfg.paypal && !cfg.affirm) return;
   if (!document.getElementById('pay-msg-css')) {
     const st = document.createElement('style'); st.id = 'pay-msg-css';
-    st.textContent = '.pay-msgs{display:grid;gap:6px;margin:4px 0 12px;font-size:13px;line-height:1.35}.pay-msgs[hidden],.pay-msgs>[hidden]{display:none}.pay-msgs>div{min-height:18px}';
+    st.textContent = '.pay-msgs{display:grid;gap:6px;margin:4px 0 12px;font-size:13px;line-height:1.35}.pay-msgs[hidden],.pay-msgs>[hidden]{display:none}.pay-msgs>div{min-height:18px}.pay-msgs>.pay-msg-af{padding:11px 14px;border:1.5px solid #c9cdf9;background:#f5f5ff;border-radius:12px;margin-top:4px}';
     document.head.append(st);
   }
   const id = 'pm' + (++n);
   const wrap = document.createElement('div');
   wrap.className = 'pay-msgs'; wrap.hidden = true;
   wrap.setAttribute('data-no-translate', '');
-  wrap.innerHTML = `${cfg.square ? `<div id="${id}-ap" class="pay-msg-ap" hidden></div>` : ''}${cfg.paypal ? `<div class="pay-msg-pp" hidden></div>` : ''}`;
+  wrap.innerHTML = `${cfg.square ? `<div id="${id}-ap" class="pay-msg-ap" hidden></div>` : ''}${cfg.paypal ? `<div class="pay-msg-pp" hidden></div>` : ''}${cfg.affirm ? `<div class="pay-msg-af" hidden></div>` : ''}`;
   const totalEl = () => box.querySelector(o.total || '[data-order-total]');
   // shown right under the visible estimated total (the pinned summary footer), else under the total itself
   const anchor = () => box.querySelector(o.anchor || '.sum-foot > [data-rule-price]') || totalEl();
-  let last = -1, timer = 0, ap = null, run = 0;
+  let last = -1, timer = 0, ap = null, run = 0, afEl = null;
 
   const draw = async () => {
     timer = 0;
@@ -48,12 +55,13 @@ export async function mountPayMessaging(box, o = {}) {
     if (!t) return;
     const at = anchor();
     if (at && wrap.previousElementSibling !== at) at.after(wrap); // the configurator may rebuild its summary
-    const amt = amountOf(t);
-    if (amt === last) return;
-    last = amt; const my = ++run;
-    if (amt <= 0) { wrap.hidden = true; return; }
+    const amt = amountOf(t), afAmt = amt > 0 ? amt : shownAmount(t), key = amt > 0 ? amt : -afAmt;
+    if (key === last) return;
+    last = key; const my = ++run;
+    if (amt <= 0) wrap.querySelectorAll('.pay-msg-ap,.pay-msg-pp').forEach(e => { e.hidden = true; });
+    if (amt <= 0 && !(cfg.affirm && afAmt > 0)) { wrap.hidden = true; return; }
     const value = (amt / 100).toFixed(2);
-    if (cfg.square) {
+    if (cfg.square && amt > 0) {
       const el = wrap.querySelector('.pay-msg-ap');
       try {
         const payments = await squarePayments(cfg.square);
@@ -71,7 +79,7 @@ export async function mountPayMessaging(box, o = {}) {
         if (my !== run) holder.remove();
       } catch (e) { if (my === run) { el.hidden = true; el.innerHTML = ''; } }
     }
-    if (cfg.paypal) {
+    if (cfg.paypal && amt > 0) {
       const el = wrap.querySelector('.pay-msg-pp');
       try {
         await loadScript('https://www.paypal.com/sdk/js?client-id=' + encodeURIComponent(cfg.paypal.clientId) + '&currency=CAD&components=messages&enable-funding=paylater');
@@ -80,6 +88,21 @@ export async function mountPayMessaging(box, o = {}) {
         const slot = document.createElement('div'); el.replaceChildren(slot);
         await window.paypal.Messages({ amount: value, currency: 'CAD', placement: 'product', style: { layout: 'text', logo: { type: 'inline' }, text: { size: 12 } } }).render(slot);
         if (my !== run) slot.remove();
+      } catch (e) { if (my === run) el.hidden = true; }
+    }
+    // Affirm monthly-payment message (Stripe's official Payment Method Messaging Element: Affirm/Stripe word it and decide eligibility)
+    if (cfg.affirm) {
+      const el = wrap.querySelector('.pay-msg-af');
+      try {
+        if (afAmt < cfg.affirm.min || afAmt > cfg.affirm.max) throw new Error('amount');
+        await loadScript('https://js.stripe.com/v3/');
+        if (my !== run || !window.Stripe) return;
+        if (!afEl) {
+          afEl = window.Stripe(cfg.affirm.pk).elements({ appearance: { variables: { fontSizeBase: '15px', colorText: '#172337', fontWeightNormal: '600' } } }).create('paymentMethodMessaging', { amount: afAmt, currency: 'CAD', paymentMethodTypes: ['affirm'], countryCode: 'CA' });
+          afEl.on?.('ready', () => {});
+          const slot = document.createElement('div'); el.replaceChildren(slot); afEl.mount(slot);
+        } else afEl.update({ amount: afAmt });
+        el.hidden = false; wrap.hidden = false;
       } catch (e) { if (my === run) el.hidden = true; }
     }
     if (wrap.querySelectorAll(':scope>div:not([hidden])').length === 0) wrap.hidden = true;

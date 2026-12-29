@@ -8,6 +8,7 @@
 import {genThemes,genCatalog,buildGenerated,genFonts,estEm,contrast,mix} from './templates-library.mjs';
 import {NEW_CATEGORIES,CATEGORY_I18N} from './templates-themes.mjs';
 import {DICT} from './i18n.mjs';
+import {registerApparelPack,PACK_FONTS} from './templates-apparel.mjs?v=1';
 
 /* ---------------- categories & themes ---------------- */
 export const TEMPLATE_CATEGORIES=[['auto','Automotive'],['realestate','Real estate'],['food','Restaurant & café'],['construction','Construction & trades'],['home','Home services'],['beauty','Beauty & salon'],['medical','Medical & dental'],['fitness','Fitness'],['retail','Retail & sale'],['events','Events'],['corporate','Corporate'],...NEW_CATEGORIES,['minimal','Minimal'],['bold','Bold'],['persian','فارسی']];
@@ -329,6 +330,42 @@ const VEH={
  minimal(c,th){if(c.r<2)return vehEnd(c,th);return {bg:'#ffffff',layers:[txt(th.copy.company,{x:.62,y:.24,size:.16,font:th.head,bold:th.hb,color:th.ink,maxW:.6,spacing:.08}),hline(.56,.5,.12,th.accent2,.012),txt(CONTACT.web,{x:.62,y:.56,size:.07,font:th.body,color:th.ink,maxW:.6})]};},
  persian(c,th){if(c.r<2)return {...vehEnd(c,th,true),noMirror:true};return {bg:'#ffffff',noMirror:true,layers:[rect(0,.68,1,.1,th.bg),rect(0,.78,1,.03,th.accent),txt(th.copy.company,{x:.62,y:.12,size:.2,font:th.head,color:th.bg,maxW:.62}),txt(th.copy.sub,{x:.62,y:.42,size:.07,font:th.body,bold:true,color:th.accent,maxW:.6}),txt(CONTACT.phone,{x:.62,y:.54,size:.08,font:th.body,bold:true,color:th.bg,maxW:.5})]};}
 };
+/* full wraps: colour over the whole vehicle (both sides, rear, front and roof) with big graphics — driver side: front on the left */
+const FW_={bg:(c,a,b,ang=0)=>rect(-.01,-.01,1.02,1.02,a,{gradient:{to:b,angle:ang},locked:true}),light:h=>onDark(h)?'#ffffff':'#141414'};
+function fwEnd(c,th,a,b,ink,acc){const out=[FW_.bg(c,a,b,90)];if(c.r>2)return {bg:a,layers:[...out,rect(0,.62,1,.08,acc),txt(th.copy.company,{x:.5,y:.2,size:.22,font:th.head,bold:th.hb,color:ink,maxW:.8})]};
+ return {bg:a,layers:[...out,shp('wave-bottom',-.02,.7,1.04,.32,acc,{opacity:.95}),icon(c,th.icon,.5,.2,.18,acc),txt(th.copy.company,{x:.5,y:.33,size:.11,font:th.head,bold:th.hb,color:ink,maxW:.86}),txt(CONTACT.phone,{x:.5,y:.52,size:.09,font:th.body,bold:true,color:ink,maxW:.86})]};}
+const FW={
+ // flowing waves from the front to the rear
+ wave(c,th){const a=th.dark,b=th.bg===th.dark?mix(th.dark,th.accent,.35):th.bg,acc=th.accent,ink=FW_.light(a);if(c.r<2)return fwEnd(c,th,a,b,ink,acc);
+  return {bg:a,layers:[FW_.bg(c,a,b,0),shp('wave-bottom',-.02,.5,1.04,.52,acc),shp('wave-bottom',-.02,.64,1.04,.38,th.accent2||acc,{opacity:.85}),shp('wave-top',-.02,-.02,1.04,.22,acc,{opacity:.35}),
+   icon(c,th.icon,.22,.3,.3,acc),txt(th.copy.company,{x:.62,y:.12,size:.2,font:th.head,bold:th.hb,color:ink,maxW:.62}),txt(th.copy.tagline.toUpperCase(),{x:.62,y:.37,size:.06,font:th.body,bold:true,color:acc,spacing:.08,maxW:.62}),
+   txt(CONTACT.phone,{x:.62,y:.48,size:.1,font:th.body,bold:true,color:ink,maxW:.55}),txt(CONTACT.web,{x:.62,y:.86,size:.055,font:th.body,bold:true,color:FW_.light(th.accent2||acc),maxW:.5})]};},
+ // racing: speed slashes sweeping back from the front wheel
+ speed(c,th){const a=th.dark,b=mix(th.dark,'#000000',.4),acc=th.accent,ink=FW_.light(a);if(c.r<2)return fwEnd(c,th,a,b,ink,acc);
+  return {bg:a,layers:[FW_.bg(c,a,b,0),shp('slant',.02,0,.2,1,acc),shp('slant',.16,0,.08,1,th.accent2||acc,{opacity:.9}),shp('slant',.26,0,.04,1,acc,{opacity:.7}),shp('chevrons',.78,.62,.2,.3,acc,{opacity:.55}),
+   rect(0,.78,1,.035,acc),txt(th.copy.company,{x:.64,y:.14,size:.22,font:th.head,bold:th.hb,color:ink,maxW:.6,spacing:.04}),txt(th.copy.tagline.toUpperCase(),{x:.64,y:.42,size:.06,font:th.body,bold:true,color:acc,spacing:.1,maxW:.6}),
+   txt(CONTACT.phone,{x:.64,y:.53,size:.1,font:th.body,bold:true,color:ink,maxW:.55})]};},
+ // two-tone split with a bold diagonal band
+ split(c,th){const a=th.bg,b=mix(th.bg,th.dark,.35),acc=th.accent===th.bg?th.dark:th.accent,ink=FW_.light(a);if(c.r<2)return fwEnd(c,th,a,b,ink,acc);
+  return {bg:a,layers:[FW_.bg(c,a,b,0),rect(-.01,-.01,.36,1.02,th.dark),shp('slant',.3,-.01,.16,1.02,acc),shp('slant',.42,-.01,.05,1.02,th.light||'#ffffff',{opacity:.9}),icon(c,th.icon,.16,.36,.3,acc),
+   txt(th.copy.company,{x:.72,y:.14,size:.19,font:th.head,bold:th.hb,color:ink,maxW:.5}),txt(th.copy.tagline,{x:.72,y:.4,size:.065,font:th.body,bold:true,color:ink,maxW:.5}),txt(CONTACT.phone,{x:.72,y:.52,size:.1,font:th.body,bold:true,color:onDark(a)?(th.accent===th.bg?'#ffffff':acc):th.dark,maxW:.5}),txt(CONTACT.web,{x:.72,y:.68,size:.055,font:th.body,color:ink,maxW:.5})]};},
+ // soft organic shapes over a bright colour
+ organic(c,th){const a=th.accent,b=th.accent2||mix(th.accent,'#ffffff',.3),acc=th.dark,ink=FW_.light(a);if(c.r<2)return fwEnd(c,th,a,b,ink,acc);
+  const B=(cx,cy,d,col,o)=>{const q=sq(c,cx,cy,d);return shp('blob',q.x,q.y,q.w,q.h,col,o);};
+  return {bg:a,layers:[FW_.bg(c,a,b,20),B(.12,.75,1.1,th.dark,{opacity:.85}),B(.9,.15,.9,'#ffffff',{opacity:.18}),B(.28,.2,.5,'#ffffff',{opacity:.22}),dot(c,.86,.78,.4,th.dark,{opacity:.25}),
+   txt(th.copy.company,{x:.62,y:.16,size:.2,font:th.head,bold:th.hb,color:ink,maxW:.6}),txt(th.copy.sub,{x:.62,y:.42,size:.065,font:th.body,bold:true,color:ink,maxW:.58}),txt(CONTACT.phone,{x:.62,y:.54,size:.11,font:th.body,bold:true,color:ink,maxW:.55}),
+   icon(c,th.icon,.14,.66,.3,FW_.light(th.dark))]};},
+ // tech: deep gradient, rings and a dot grid
+ tech(c,th){const a=th.dark,b=mix(th.accent,th.dark,.55),acc=th.accent,ink='#ffffff';if(c.r<2)return fwEnd(c,th,a,b,ink,acc);
+  const R=(cx,cy,d,col,o)=>{const q=sq(c,cx,cy,d);return shp('ring',q.x,q.y,q.w,q.h,col,o);};
+  return {bg:a,layers:[FW_.bg(c,a,b,0),R(.12,.5,1.3,acc,{opacity:.25}),R(.12,.5,.9,th.accent2||acc,{opacity:.35}),shp('dots',.02,.06,.3,.5,'#ffffff',{opacity:.18}),rect(0,.8,1,.02,acc),rect(.3,.84,.7,.01,th.accent2||acc,{opacity:.8}),
+   txt(th.copy.company,{x:.64,y:.16,size:.19,font:th.head,bold:th.hb,color:ink,maxW:.6,spacing:.05}),txt(th.copy.tagline.toUpperCase(),{x:.64,y:.4,size:.058,font:th.body,bold:true,color:acc,spacing:.12,maxW:.6}),txt(CONTACT.phone+'  ·  '+CONTACT.web,{x:.64,y:.53,size:.065,font:th.body,bold:true,color:ink,maxW:.62})]};},
+ // racing stripes over a solid colour
+ stripes(c,th){const a=th.accent===th.bg&&!onDark(th.bg)?th.dark:th.accent,b=mix(a,'#000000',.25),acc=th.dark==='#ffffff'?'#141414':th.dark,ink=FW_.light(a);if(c.r<2){const e=fwEnd(c,th,a,b,ink,acc);e.layers.push(rect(.38,-.01,.09,1.02,acc),rect(.53,-.01,.09,1.02,acc));return e;}
+  return {bg:a,layers:[FW_.bg(c,a,b,90),rect(-.01,.56,1.02,.09,acc),rect(-.01,.68,1.02,.04,acc),rect(-.01,.74,1.02,.015,'#ffffff',{opacity:.9}),shp('chevrons',.03,.1,.16,.36,FW_.light(a),{opacity:.5}),
+   txt(th.copy.company,{x:.6,y:.12,size:.2,font:th.head,bold:th.hb,color:ink,maxW:.62}),txt(th.copy.tagline.toUpperCase(),{x:.6,y:.38,size:.06,font:th.body,bold:true,color:ink,spacing:.1,maxW:.62}),txt(CONTACT.phone,{x:.6,y:.8,size:.1,font:th.body,bold:true,color:ink,maxW:.55})]};}
+};
+Object.assign(VEH,Object.fromEntries(Object.entries(FW).map(([k,f])=>['fw-'+k,f])));
 function vehEnd(c,th,dark=false){if(c.r>2)return {bg:dark?th.bg:'#ffffff',layers:[txt(th.copy.company,{x:.5,y:.35,size:.2,font:th.head,bold:th.hb,color:dark&&onDark(th.bg)?'#ffffff':th.dark,maxW:.7})]};const ink=dark&&onDark(th.bg)?'#ffffff':th.dark==='#ffffff'?'#141414':th.dark;
  return {bg:dark?th.bg:'#ffffff',layers:[icon(c,th.icon,.5,.2,.2,th.accent===(dark?th.bg:'#ffffff')?ink:th.accent),txt(th.copy.company,{x:.5,y:.34,size:.12,font:th.head,bold:th.hb,color:ink,maxW:.8}),txt(CONTACT.phone,{x:.5,y:.56,size:.1,font:th.body,bold:true,color:ink,maxW:.8}),txt(CONTACT.web,{x:.5,y:.72,size:.06,font:th.body,color:ink,maxW:.8})]};}
 
@@ -369,7 +406,8 @@ const CATALOG={
  flag:[L_('flag','word','auto','Car wash'),L_('flag','burst','retail','Sale'),L_('flag','open','construction','Free estimates'),L_('flag','gradient','events','Grand opening'),L_('flag','clean','medical','Now open · clinic'),L_('flag','word','realestate','For sale'),L_('flag','word','fitness','Join now'),L_('flag','clean','home','Lawn care'),L_('flag','word','food','Take-out'),L_('flag','gradient','bold','Bold'),L_('flag','persian','persian','پرچم فارسی','persian rtl farsi')],
  wide:[L_('wide','block','auto','Auto services'),L_('wide','opening','events','Grand opening'),L_('wide','sale','retail','Big sale'),L_('wide','stripes','construction','Construction site'),L_('wide','realty','realestate','For sale · realtor'),L_('wide','event','events','Event banner'),L_('wide','food','food','Restaurant now open'),L_('wide','minimal','minimal','Minimal'),L_('wide','hiring','corporate','Now hiring'),L_('wide','clinic','medical','Clinic'),L_('wide','sport','fitness','Gym'),L_('wide','block','home','Lawn care'),L_('wide','block','bold','Bold promo'),L_('wide','persian','persian','بنر فارسی','persian rtl farsi'),L_('wide','persian','persianFood','بنر رستوران','persian rtl farsi')],
  sign:[L_('sign','forsale','realestate','For sale'),L_('sign','project','construction','Another project by'),L_('sign','lawn','home','Lawn care by'),L_('sign','specials','food','Today’s specials'),L_('sign','walkin','beauty','Walk-ins welcome'),L_('sign','arrow','auto','Car wash this way'),L_('sign','sale','retail','Sale'),L_('sign','openhouse','realestate','Open house'),L_('sign','hiring','corporate','Now hiring'),L_('sign','arrow','events','Event parking'),L_('sign','minimal','minimal','Minimal'),L_('sign','persian','persian','تابلو فارسی','persian rtl farsi'),L_('sign','specials','persianFood','منوی امروز','persian rtl farsi menu')],
- vehicle:[L_('vehicle','classic','home','Classic lettering'),L_('vehicle','swoosh','auto','Swoosh graphic'),L_('vehicle','block','corporate','Color block'),L_('vehicle','stripes','construction','Contractor'),L_('vehicle','truck','food','Food truck'),L_('vehicle','swoosh','medical','Clean & clinical'),L_('vehicle','classic','realestate','Realtor'),L_('vehicle','block','fitness','Bold block'),L_('vehicle','minimal','minimal','Minimal'),L_('vehicle','truck','retail','Delivery'),L_('vehicle','persian','persian','خودرو فارسی','persian rtl farsi')],
+ vehicle:[L_('vehicle','fw-wave','corporate','Full wrap · Waves','full wrap'),L_('vehicle','fw-speed','auto','Full wrap · Speed','full wrap racing'),L_('vehicle','fw-split','construction','Full wrap · Two-tone','full wrap'),L_('vehicle','fw-organic','home','Full wrap · Organic','full wrap'),L_('vehicle','fw-tech','events','Full wrap · Tech rings','full wrap'),L_('vehicle','fw-stripes','fitness','Full wrap · Racing stripes','full wrap racing'),L_('vehicle','fw-wave','food','Full wrap · Warm waves','full wrap'),L_('vehicle','fw-speed','corporate','Full wrap · Blue speed','full wrap racing'),L_('vehicle','fw-organic','beauty','Full wrap · Soft blush','full wrap'),L_('vehicle','fw-split','realestate','Full wrap · Navy & gold','full wrap'),L_('vehicle','fw-tech','medical','Full wrap · Clinical tech','full wrap'),L_('vehicle','fw-stripes','retail','Full wrap · Red stripes','full wrap racing'),
+  L_('vehicle','classic','home','Classic lettering'),L_('vehicle','swoosh','auto','Swoosh graphic'),L_('vehicle','block','corporate','Color block'),L_('vehicle','stripes','construction','Contractor'),L_('vehicle','truck','food','Food truck'),L_('vehicle','swoosh','medical','Clean & clinical'),L_('vehicle','classic','realestate','Realtor'),L_('vehicle','block','fitness','Bold block'),L_('vehicle','minimal','minimal','Minimal'),L_('vehicle','truck','retail','Delivery'),L_('vehicle','persian','persian','خودرو فارسی','persian rtl farsi')],
  apparel:[L_('apparel','badge','auto','Circle badge'),L_('apparel','varsity','bold','Varsity'),L_('apparel','crew','construction','Crew tee'),L_('apparel','staff','corporate','Staff (back)'),L_('apparel','event','events','Event tee'),L_('apparel','gym','fitness','Train hard'),L_('apparel','sunset','beauty','Retro sunset'),L_('apparel','minimal','minimal','Minimal wordmark'),L_('apparel','chest','realestate','Left chest logo'),L_('apparel','crew','food','Restaurant crew'),L_('apparel','persian','persian','تی‌شرت فارسی','persian rtl farsi')],
  hat:[L_('hat','word','bold','Wordmark'),L_('hat','icon','auto','Icon + name'),L_('hat','badge','home','Round badge'),L_('hat','script','beauty','Script'),L_('hat','monogram','corporate','Monogram'),L_('hat','est','construction','Established'),L_('hat','bolt','fitness','Bolt'),L_('hat','persian','persian','کلاه فارسی','persian rtl farsi')]
 };
@@ -428,7 +466,7 @@ CATALOG.magnet=RE_LIST(['magnet','band','split','agent','stripes','lux']).concat
 const FAMILY_LAYOUTS={card:CARD,print:PRINT,hanger:HANGER,tall:TALL,flag:FLAG,wide:WIDE,sign:SIGN,vehicle:VEH,apparel:APP,hat:HAT,realty:REALTY,magnet:REALTY};
 
 export function templatesFor(product){return CATALOG[templateFamily(product)]||[];}
-export function templateFonts(tp){const th=TH[tp.theme];return [...new Set([th.head,th.body,th.script].filter(Boolean).concat(tp.gen?genFonts(tp):tp.fam==='apparel'||tp.fam==='hat'?['Alfa Slab One','Anton','Kaushan Script','Manrope','Great Vibes']:tp.fam==='realty'?['Great Vibes','Playfair Display']:[]))];}
+export function templateFonts(tp){const th=TH[tp.theme];return [...new Set([th.head,th.body,th.script].filter(Boolean).concat(tp.gen?genFonts(tp):tp.x?PACK_FONTS:tp.fam==='apparel'||tp.fam==='hat'?['Alfa Slab One','Anton','Kaushan Script','Manrope','Great Vibes']:tp.fam==='realty'?['Great Vibes','Playfair Display']:[]))];}
 
 // ctx: {W,H (inches), bleed, fold, sideKey, garmentDark}
 export function buildTemplate(tp,ctx){const th=TH[tp.theme];const c={...ctx,r:ctx.W/ctx.H,mn:Math.min(ctx.W,ctx.H)};c.dark=!!ctx.garmentDark;c.ink=c.dark?'#ffffff':'#151515';
@@ -458,7 +496,7 @@ function mirror(layers,flipOnly=false){return layers.map(l=>{const m={...l};if(l
 // measure(text,font,bold,italic,px) → width in px. dims: {width,height,bleed}. Returns layers in the studio format.
 export function realizeLayers(specs,dims,measure,newId,bg){const W=dims.width,H=dims.height,mn=Math.min(W,H),ex=((dims.bleed||0)+.06)/W,ey=((dims.bleed||0)+.06)/H,out=[];
  for(const s of specs){const l={id:newId(),type:s.type,rotation:0,opacity:s.opacity??1,color:s.color};
-  if(s.gradient)l.gradient={to:s.gradient.to,angle:s.gradient.angle||0};if(s.radius)l.radius=s.radius;if(s.outline)l.outline=Math.max(.5,Math.min(200,s.outline));
+  if(s.gradient)l.gradient={to:s.gradient.to,angle:s.gradient.angle||0};if(s.locked)l.locked=true;if(s.radius)l.radius=s.radius;if(s.outline)l.outline=Math.max(.5,Math.min(200,s.outline));
   if(s.type==='text'){Object.assign(l,{text:s.text,font:s.font,align:s.align||'center',bold:!!s.bold,italic:!!s.italic});if(s.spacing)l.spacing=s.spacing;placeText(l,s,dims,measure);}
   else if(s.type==='line'){Object.assign(l,{x:s.x,y:s.y,w:s.w,h:.001,stroke:Math.max(.5,Math.min(100,s.st*mn*100))});}
   else{let {x,y,w,h}=s;if(s.type==='shape')l.shape=s.shape;
@@ -486,3 +524,6 @@ export function placeText(l,s,dims,measure){s={x:.5,...s};const W=dims.width*100
  if(s.rot){l.rotation=s.rot;l.x=s.x-l.w/2;l.y=s.y-l.h/2;}
  else{l.x=l.align==='left'?s.x:l.align==='right'?s.x-l.w:s.x-l.w/2;l.y=s.y;}
  return l;}
+
+/* ================= APPAREL PRO PACK (templates-apparel.mjs): teams, schools, parties, charity, outdoors, quotes, gaming, crews ================= */
+try{registerApparelPack({TH,APP,HAT,CATALOG,TEMPLATE_CATEGORIES,DICT,h:{txt,rect,ell,shp,hline,sq,icon,dot,A,CONTACT}});}catch(e){console.warn('apparel pack',e);}

@@ -61,6 +61,10 @@ function shop_admin_order_full(array $o): array {
             'cropped' => $p['file']['width'] > 0 && abs($p['file']['width'] / max(1, $p['file']['height']) - ($p['trimW'] + 2 * $p['bleed']) / ($p['trimH'] + 2 * $p['bleed'])) > 0.03 * ($p['trimW'] + 2 * $p['bleed']) / ($p['trimH'] + 2 * $p['bleed'])], shop_item_print_pages($it));
     }
     unset($it);
+    foreach ($items as &$it) { // choices from the product's options (size and add-ons included), so older orders show everything too
+        try { $rl = !empty($it['ruleId']) ? shop_rule((string)$it['ruleId']) : null; if ($rl && is_array($it['values'] ?? null)) $it['choices'] = shop_choices($rl, $it['values']); } catch (Throwable $e) { }
+    }
+    unset($it);
     return shop_admin_order_row($o) + ['itemsDetail' => $items, 'stages' => SHOP_STAGES, 'history' => json_decode((string)($o['history'] ?? ''), true) ?: [], 'address' => json_decode($o['address'], true), 'billing' => json_decode($o['billing'], true),
         'shipping' => json_decode($o['shipping'], true), 'subtotal' => (int)$o['subtotal'], 'shippingTotal' => (int)$o['shipping_total'], 'tax' => (int)$o['tax'], 'taxRate' => (int)$o['tax_rate'],
         'deposit' => (int)$o['deposit'], 'paymentUrl' => $o['payment_url'], 'paymentId' => $o['payment_id'], 'card' => $o['card'] ?? '', 'coupon' => $o['coupon_code'] ?? '', 'discount' => (int)($o['discount'] ?? 0), 'providerOrderId' => $o['provider_order_id'],
@@ -336,7 +340,31 @@ function shop_admin_inner(string $r, string $method): void {
     }
 
     /* ---------- payments (Square) ---------- */
-    if ($r === '/shop/payments' && $method === 'GET') { require_user('payments.manage'); json_out(['square' => shop_payments_public(), 'paypal' => shop_paypal_public()]); }
+    if ($r === '/shop/payments' && $method === 'GET') { require_user('payments.manage'); json_out(['square' => shop_payments_public(), 'paypal' => shop_paypal_public(), 'stripe' => shop_stripe_public()]); }
+    if ($r === '/shop/payments/stripe' && $method === 'POST') { // Stripe (Affirm): keys are write-only
+        $u = require_user('payments.manage'); $v = body_json(8000); $c = shop_stripe();
+        $pk = trim((string)($v['publishableKey'] ?? $c['publishableKey']));
+        if ($pk !== '' && !preg_match('/^pk_(test|live)_[A-Za-z0-9]{10,250}$/', $pk)) json_out(['error' => 'The publishable key starts with pk_live_ (or pk_test_). Copy it again from Stripe → Developers → API keys.'], 400);
+        $sk = $c['secretKey'];
+        if (is_string($v['secretKey'] ?? null) && trim($v['secretKey']) !== '') { $sk = trim($v['secretKey']); if (!preg_match('/^(sk|rk)_(test|live)_[A-Za-z0-9]{10,250}$/', $sk)) json_out(['error' => 'The secret key starts with sk_live_ (or sk_test_). Copy it again from Stripe → Developers → API keys.'], 400); }
+        $wh = $c['webhookSecret'];
+        if (is_string($v['webhookSecret'] ?? null) && trim($v['webhookSecret']) !== '') { $wh = trim($v['webhookSecret']); if (!preg_match('/^whsec_[A-Za-z0-9]{10,250}$/', $wh)) json_out(['error' => 'The signing secret starts with whsec_. Copy it from Stripe → Developers → Webhooks → your endpoint.'], 400); }
+        if (($v['clear'] ?? false) === true) { $sk = ''; $wh = ''; }
+        if ($pk !== '' && $sk !== '' && str_contains($pk, '_live_') !== (bool)preg_match('/^(sk|rk)_live_/', $sk)) json_out(['error' => 'The publishable key and the secret key are from different modes (live and test). Use both from Live mode.'], 400);
+        shop_setting_set('shop.stripe', ['publishableKey' => $pk, 'secretKey' => $sk, 'webhookSecret' => $wh, 'enabled' => ($v['enabled'] ?? $c['enabled']) !== false, 'affirm' => ($v['affirm'] ?? $c['affirm']) !== false, 'updatedAt' => now_iso(), 'updatedBy' => $u['name']]);
+        audit($u, 'payment settings', 'Stripe' . ($sk !== $c['secretKey'] ? ', secret key changed' : '') . ($wh !== $c['webhookSecret'] ? ', webhook secret changed' : ''));
+        json_out(['ok' => true, 'stripe' => shop_stripe_public()]);
+    }
+    if ($r === '/shop/payments/stripe/test' && $method === 'POST') {
+        $u = require_user('payments.manage');
+        if (rate_limited('sttest:' . $u['id'], 10, 600)) json_out(['error' => 'Too many tests. Wait a few minutes.'], 429);
+        note_attempt('sttest:' . $u['id']);
+        $c = shop_stripe(); if ($c['secretKey'] === '') json_out(['error' => 'Save the secret key first.'], 400);
+        try { [$code, $j] = shop_stripe_call($c, 'GET', '/v1/account'); } catch (ShopError $e) { json_out(['ok' => false, 'error' => $e->getMessage()]); }
+        if ($code !== 200) json_out(['ok' => false, 'error' => 'Stripe said: ' . shop_stripe_err($j, $code)]);
+        json_out(['ok' => true, 'mode' => shop_stripe_live($c) ? 'live' : 'test', 'name' => (string)($j['business_profile']['name'] ?? ($j['settings']['dashboard']['display_name'] ?? '')), 'country' => (string)($j['country'] ?? ''),
+            'charges' => !empty($j['charges_enabled']), 'payouts' => !empty($j['payouts_enabled']), 'affirm' => (string)($j['capabilities']['affirm_payments'] ?? 'not requested'), 'webhookSecretSet' => $c['webhookSecret'] !== '']);
+    }
     if ($r === '/shop/payments/paypal' && $method === 'POST') {
         $u = require_user('payments.manage');
         $v = body_json(8000);

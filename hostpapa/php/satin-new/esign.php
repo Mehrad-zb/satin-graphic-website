@@ -140,7 +140,7 @@ function es_intake_fields(array $fields): array {
     }
     return $o;
 }
-function es_intake_req(string $label, string $type): bool { return $type === 'email' || (bool)preg_match('/customer name|full name|first name|last name|^name$|e-?mail|phone|make|model|brand/i', $label); }
+function es_intake_req(string $label, string $type): bool { return false; } // nothing on the details form is mandatory; empty boxes are pointed out to the customer
 /** The details form for the customer: [{id, label, type, group, required, value}]. */
 function es_intake_spec(array $fields, array $map, array $prefill): array {
     $o = []; foreach ($fields as $f) if (isset($map[$f['id']])) { $l = es_flabel($f);
@@ -164,7 +164,6 @@ function es_intake_clean(array $fields, array $map, $vals, $vehicles): array {
         if (!is_array($row)) continue; $r = [];
         foreach ($vids as $id) if (isset($byId[$id])) $r[$id] = text($row[$id] ?? '', 200);
         if (!array_filter($r, fn($x) => $x !== '')) continue;
-        foreach ($vids as $id) if (isset($byId[$id]) && $r[$id] === '' && preg_match('/make|model|brand/i', es_flabel($byId[$id]))) json_out(['error' => 'Vehicle ' . (count($veh) + 2) . ': please fill in ' . es_flabel($byId[$id]) . '.', 'vehicle' => $k, 'field' => $id], 400);
         $veh[] = $r;
     }
     return ['pf' => $pf, 'veh' => $veh, 'name' => $name, 'email' => $email];
@@ -688,11 +687,13 @@ function es_build_pdf(array $d, array $vals, array $events, bool $audit = true):
 
 function es_mail_signed(array $d, string $pdf): void {
     $b = es_business(); $file = preg_replace('/[^A-Za-z0-9 _-]+/', '', $d['title']) ?: 'Agreement'; $file = trim($file) . ' - signed.pdf';
-    $mk = function (string $to, string $subject, string $text) use ($pdf, $file, $b) {
+    $mk = function (string $to, string $subject, string $text, bool $rich = false) use ($pdf, $file, $b) {
         $bd = 'satin-' . bin2hex(random_bytes(10));
         $from = filter_var(cfg('mail_from'), FILTER_VALIDATE_EMAIL) ? cfg('mail_from') : 'no-reply@satingraphic.ca';
         $headers = 'From: ' . mail_hdr($b['name']) . " <$from>\r\nReply-To: " . $b['email'] . "\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"$bd\"";
-        $body = "--$bd\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n" . quoted_printable_encode($text) . "\r\n"
+        $plain = "Content-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n" . quoted_printable_encode($text) . "\r\n";
+        $html = $rich && function_exists('mail_text_html') ? mail_text_html($text) : ''; $alt = $bd . 'a'; // staff copy: the same table layout as the other admin emails
+        $body = "--$bd\r\n" . ($html !== '' ? "Content-Type: multipart/alternative; boundary=\"$alt\"\r\n\r\n--$alt\r\n$plain--$alt\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n" . quoted_printable_encode($html) . "\r\n--$alt--\r\n" : $plain)
             . "--$bd\r\nContent-Type: application/pdf; name=\"$file\"\r\nContent-Disposition: attachment; filename=\"$file\"\r\nContent-Transfer-Encoding: base64\r\n\r\n" . chunk_split(base64_encode($pdf)) . "--$bd--\r\n";
         return mail_raw($to, mail_hdr($subject), $headers, $body);
     };
@@ -703,7 +704,8 @@ function es_mail_signed(array $d, string $pdf): void {
         $mk($s['email'], 'Completed: ' . $d['title'], "Hi $first,\n\nThank you — \"" . $d['title'] . "\" is signed" . (count($sg) > 1 ? ' by everyone' : '') . ". Your copy is attached as a PDF (it includes the audit trail).\n\nYou can also download it here: " . es_url($s['token']) . "\n\n" . $b['name'] . "\n" . $b['phone']);
     }
     $own = (string)(cfg('notify_email') ?: $b['email']);
-    $mk($own, 'Signed: ' . $d['title'] . ' — ' . implode(', ', array_column($sg, 'name')), implode("\n", array_map('es_who', $sg)) . "\nsigned \"" . $d['title'] . '"' . ((int)$d['version'] > 1 ? ' (version ' . (int)$d['version'] . ')' : '') . ".\n\nSigned PDF attached. Document SHA-256: " . $d['final_hash'] . "\n\nOpen in admin: " . es_site() . '/admin/#/agreements');
+    $who = []; foreach ($sg as $k => $s) $who[] = (count($sg) > 1 ? 'Signer ' . ($k + 1) : 'Signed by') . ': ' . $s['name'] . ($s['email'] !== '' ? ' (' . $s['email'] . ')' : '');
+    $mk($own, 'Signed: ' . $d['title'] . ' — ' . implode(', ', array_column($sg, 'name')), "Agreement signed\nAgreement: " . $d['title'] . ' (#' . (int)$d['number'] . ((int)$d['version'] > 1 ? ', version ' . (int)$d['version'] : '') . ")\n" . implode("\n", $who) . "\nSigned PDF: attached to this email\nDocument SHA-256: " . $d['final_hash'] . "\n\nOpen agreement in admin: " . es_site() . '/admin/#/agreements/ready?doc=' . $d['id'], true);
 }
 
 /* ---------- admin API: /api/admin/esign... ---------- */
@@ -740,6 +742,18 @@ function es_send_doc(array $d, array $u, bool $email): array {
     if (!es_pricing_ok($d)) json_out(['error' => 'Review and confirm the pricing first (Pricing & payment → Confirm pricing).', 'pricing' => true], 400);
     $ap = json_decode($d['approval'] ?: '{}', true) ?: [];
     if ($ap && (empty($ap['confirmed']) || !es_approval_ready($pages, $fields, array_column($sg, 'sid')))) json_out(['error' => 'Place and confirm each signer’s signature on the Approval Form first.', 'place' => true], 400);
+    if (!es_auto($d)) { // customer & vehicle details the staff left empty: the customer can fill them in when signing (optional, highlighted)
+        $pf = json_decode($d['prefill'], true) ?: []; $price = array_flip(es_price_fields($fields)); $ask = 0; $s1 = $sg[0] ?? null;
+        foreach ($fields as &$f) {
+            if ($f['role'] !== 'sender' || !in_array($f['type'], ['text', 'name', 'email'], true) || isset($price[$f['id']]) || trim((string)($pf[$f['id']] ?? '')) !== '') continue;
+            $l = es_flabel($f); if (!preg_match(ES_CUST_RE, $l)) continue;
+            $f['role'] = 'signer'; $f['signer'] = 's1'; $f['required'] = false; $f['ask'] = true; $ask++; unset($pf[$f['id']]);
+            if ($s1 && preg_match('/customer name|full name|^name$/i', $l) && !in_array($s1['name'], ['', 'Customer'], true)) $pf[$f['id']] = $s1['name']; // suggested, the customer can change it
+            elseif ($s1 && ($f['type'] === 'email' || preg_match('/e-?mail/i', $l)) && $s1['email'] !== '') $pf[$f['id']] = $s1['email'];
+        }
+        unset($f);
+        if ($ask) { $pdo->prepare('UPDATE esign_docs SET fields = ?, prefill = ? WHERE id = ?')->execute([json_encode($fields), json_encode($pf, JSON_UNESCAPED_UNICODE), $d['id']]); $d = es_doc_by_id($d['id']); }
+    }
     $now = now_iso();
     $pdo->prepare('UPDATE esign_docs SET original_hash = ?, sent_at = ?, updated_at = ?, via = ? WHERE id = ?')->execute([es_doc_hash($d), $now, $now, $d['via'] === 'public' ? 'public' : ($email ? 'email' : 'link'), $d['id']]);
     // older versions: links stop working; signed copies stay as they are
@@ -995,7 +1009,7 @@ function es_public_doc(array $d, array $s): array {
     $sg = es_signers($d); $names = array_column($sg, 'name', 'sid'); $out = [];
     foreach ($fields as $f) {
         $mine = $f['role'] === 'signer' && ($f['signer'] ?: 's1') === $s['sid'];
-        $x = ['id' => $f['id'], 'type' => $f['type'], 'page' => $f['page'], 'x' => $f['x'], 'y' => $f['y'], 'w' => $f['w'], 'h' => $f['h'], 'label' => $f['label'], 'required' => $f['required'], 'role' => $mine ? 'signer' : ($f['role'] === 'sender' ? 'sender' : 'other')];
+        $x = ['id' => $f['id'], 'type' => $f['type'], 'page' => $f['page'], 'x' => $f['x'], 'y' => $f['y'], 'w' => $f['w'], 'h' => $f['h'], 'label' => $f['label'], 'required' => $f['required'], 'ask' => !empty($f['ask']), 'role' => $mine ? 'signer' : ($f['role'] === 'sender' ? 'sender' : 'other')];
         if ($f['role'] === 'sender' || $mine && isset($pf[$f['id']])) $x['value'] = $pf[$f['id']] ?? '';
         if ($x['role'] === 'other') $x['who'] = $names[$f['signer'] ?: 's1'] ?? 'Another signer';
         $out[] = $x;
@@ -1065,8 +1079,8 @@ function esign_public_route(string $path, string $method): void {
         $pdo->prepare("UPDATE esign_signers SET status = 'declined', decline_reason = ? WHERE doc_id = ? AND sid = ?")->execute([$reason, $d['id'], $s['sid']]);
         $pdo->prepare("UPDATE esign_docs SET status = 'declined', decline_reason = ?, updated_at = ? WHERE id = ?")->execute([trim($s['name'] . ': ' . $reason, ': '), $now, $d['id']]);
         es_event($d['id'], 'declined', es_who($s), $reason !== '' ? 'Reason: ' . $reason : 'No reason given');
-        try { require_once __DIR__ . '/push.php'; push_event('agreements', '✖ Agreement declined', $s['name'] . ' · ' . $d['title'], '/admin/#/agreements', 'es-' . $d['id']); } catch (Throwable $e) { }
-        notify_owner('Declined: ' . $d['title'] . ' — ' . $s['name'], es_who($s) . " declined to sign \"" . $d['title'] . "\".\n" . ($reason !== '' ? "Reason: $reason\n" : '') . "\n" . es_site() . '/admin/#/agreements');
+        try { require_once __DIR__ . '/push.php'; push_event('agreements', '✖ Agreement declined', $s['name'] . ' · ' . $d['title'], '/admin/#/agreements/ready?doc=' . $d['id'], 'es-' . $d['id']); } catch (Throwable $e) { }
+        notify_owner('Declined: ' . $d['title'] . ' — ' . $s['name'], "Agreement declined\nAgreement: " . $d['title'] . ' (#' . (int)$d['number'] . ")\nCustomer: " . $s['name'] . ($s['email'] !== '' ? "\nEmail: " . $s['email'] : '') . "\nReason: " . ($reason !== '' ? $reason : 'No reason given') . "\n\nOpen agreement in admin: " . es_site() . '/admin/#/agreements/ready?doc=' . $d['id']);
         json_out(['ok' => true]);
     }
     if ($path === '/api/sign/intake-edit' && $method === 'POST') { // the customer goes back to correct their details (before anyone has signed)
@@ -1140,7 +1154,7 @@ function esign_public_route(string $path, string $method): void {
         if ($left) { // others still have to sign
             es_refresh_status($d['id']);
             $n = count($sg) - count($left);
-            try { require_once __DIR__ . '/push.php'; push_event('agreements', '✍️ Signed ' . $n . ' of ' . count($sg), $s['name'] . ' · ' . $d['title'], '/admin/#/agreements', 'es-' . $d['id']); } catch (Throwable $e) { }
+            try { require_once __DIR__ . '/push.php'; push_event('agreements', '✍️ Signed ' . $n . ' of ' . count($sg), $s['name'] . ' · ' . $d['title'], '/admin/#/agreements/ready?doc=' . $d['id'], 'es-' . $d['id']); } catch (Throwable $e) { }
             [$d, $s] = es_doc_by_token((string)$v['t']);
             json_out(['ok' => true, 'doc' => es_public_doc($d, $s)]);
         }
@@ -1157,7 +1171,7 @@ function esign_public_route(string $path, string $method): void {
         es_event($d['id'], 'completed', '', 'Signed PDF generated (SHA-256 ' . $hash . ') and emailed to ' . implode(', ', array_filter(array_column($sg, 'email'))) . ' and ' . es_business()['name']);
         $d = es_doc_by_id($d['id']);
         try { es_mail_signed($d, $pdf); } catch (Throwable $e) { error_log('esign mail: ' . $e->getMessage()); }
-        try { require_once __DIR__ . '/push.php'; push_event('agreements', '✍️ Agreement signed', implode(', ', array_column($sg, 'name')) . ' · ' . $d['title'], '/admin/#/agreements', 'es-' . $d['id']); } catch (Throwable $e) { }
+        try { require_once __DIR__ . '/push.php'; push_event('agreements', '✍️ Agreement signed', implode(', ', array_column($sg, 'name')) . ' · ' . $d['title'], '/admin/#/agreements/ready?doc=' . $d['id'], 'es-' . $d['id']); } catch (Throwable $e) { }
         [$d, $s] = es_doc_by_token((string)$v['t']);
         json_out(['ok' => true, 'doc' => es_public_doc($d, $s)]);
     }

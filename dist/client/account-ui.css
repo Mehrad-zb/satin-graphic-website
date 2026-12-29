@@ -157,3 +157,15 @@
 .acct-dialog-acts{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;margin-top:8px}
 .acct-dialog-acts .btn{min-height:44px}
 @media(max-width:480px){.acct-dialog-acts{flex-direction:column-reverse}.acct-dialog-acts .btn{width:100%;justify-content:center}}
+/* reseller accounts (Dec 2026) */
+.acct-rs-toggle{padding:12px 14px;border:1.5px solid var(--line,#e7e8eb);border-radius:12px;background:var(--bg-2,#f7f7f8);margin:4px 0 6px}
+.acct-rs{display:grid;gap:2px;padding:2px 0 4px}
+.acct-rs-perks{margin:10px 0 18px;padding-inline-start:20px;line-height:1.65}
+.acct-switch3 button{font-size:14px}
+.acct-rs-intro{display:grid;gap:4px;margin:0 0 14px;padding:12px 14px;border-radius:12px;background:#111318;color:#fff;font-size:13.5px;line-height:1.5}
+.acct-rs-intro b{font-size:15px}.acct-rs-intro span{color:#c9ccd3}
+[data-free]{color:#b45309!important}
+.acct-switch.acct-switch3{grid-template-columns:1fr 1fr 1fr}
+.acct-eye{display:grid;place-items:center;color:var(--ink-2,#3A3F47)}
+.acct-eye[aria-pressed="true"]{opacity:1;color:var(--accent,#ED1C24)}
+.acct-show{margin:-4px 0 8px;font-size:13.5px}

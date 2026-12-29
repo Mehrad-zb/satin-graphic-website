@@ -23,7 +23,7 @@ function migrate_inv(PDO $pdo): void {
 function idb(): PDO { $p = adb(); migrate_inv($p); migrate_visits($p); static $sync = false; if (!$sync) { $sync = true; try { require_once __DIR__ . '/customer_sync.php'; sg_customer_sync($p); } catch (Throwable $e) { error_log('customer sync: ' . $e->getMessage()); } } return $p; } // website sign-ups, requests and orders -> Customers
 
 const INV_METHODS = ['etransfer' => 'e-Transfer', 'cash' => 'Cash', 'cheque' => 'Cheque', 'card' => 'Credit / debit card', 'bank' => 'Bank transfer', 'other' => 'Other'];
-const INV_ONLINE = ['square' => 'Card (online · Square)', 'paypal' => 'PayPal (online)', 'afterpay' => 'Afterpay (online · Square)', 'paypal_paylater' => 'PayPal Pay Later (online)'];
+const INV_ONLINE = ['square' => 'Card (online · Square)', 'paypal' => 'PayPal (online)', 'afterpay' => 'Afterpay (online · Square)', 'paypal_paylater' => 'PayPal Pay Later (online)', 'affirm' => 'Affirm (online · Stripe)'];
 const INV_STATUS_LABELS = ['draft' => 'Draft', 'sent' => 'Unpaid', 'overdue' => 'Overdue', 'partial' => 'Partial', 'paid' => 'Paid', 'refunded' => 'Refunded', 'void' => 'Void'];
 function inv_method_name(string $m): string { return INV_METHODS[$m] ?? INV_ONLINE[$m] ?? $m; }
 
@@ -235,7 +235,8 @@ function inv_mail_summary(array $r): array {
     return [$txt . $schTxt, $tag . '<table role="presentation" width="100%" style="border-collapse:collapse;font-size:14px;margin-top:12px">' . $rows . '</table>' . $schHtml];
 }
 function inv_mail(string $to, string $subject, string $text, string $html, array $set): bool {
-    return mail_out($to, $subject, $text, $html, ['fromName' => (string)$set['business']['name'], 'replyTo' => (string)$set['business']['email']]);
+    $reply = (string)$set['business']['email']; if (!mail_company($reply)) $reply = 'info@satingraphic.ca'; // replies go to the company inbox, never a personal one
+    return mail_out($to, $subject, $text, $html, ['fromName' => (string)$set['business']['name'] ?: 'Satin Graphic', 'replyTo' => $reply]);
 }
 function inv_mail_html(array $r, array $set, string $intro, string $button): string {
     $e = fn($v) => htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
@@ -324,9 +325,9 @@ function inv_public(array $r): array {
     if ($r['status'] !== 'draft' && inv_payable($r)) {
         require_once __DIR__ . '/commerce.php';
         $cfg = shop_public_payment_config();
-        if ($cfg['square'] || $cfg['paypal']) {
+        if ($cfg['square'] || $cfg['paypal'] || $cfg['affirm']) {
             [$next, $nextLabel] = inv_pay_amount($r, 'next');
-            $o['pay'] = ['square' => $cfg['square'], 'paypal' => $cfg['paypal'], 'balance' => $o['balance'], 'next' => ['amount' => $next, 'label' => $nextLabel]];
+            $o['pay'] = ['square' => $cfg['square'], 'paypal' => $cfg['paypal'], 'affirm' => $cfg['affirm'], 'balance' => $o['balance'], 'next' => ['amount' => $next, 'label' => $nextLabel]];
         }
     }
     return $o;
@@ -341,6 +342,18 @@ function public_invoice(): void {
 /* ---------- online payments (Square Web Payments SDK card form, PayPal buttons) ---------- */
 function inv_get_row(string $id): ?array { if ($id === '') return null; $q = idb()->prepare('SELECT * FROM invoices WHERE id = ?'); $q->execute([$id]); return $q->fetch() ?: null; }
 /** Records a provider payment (positive) or refund (negative) once per provider id. Returns true when newly recorded. */
+/** Staff email about an online payment or refund: title line, then "Label: value" lines (the email shows them as tables). */
+function inv_owner_text(array $r, string $head, array $pay): string {
+    $cu = json_decode((string)$r['customer'], true) ?: []; $cur = (string)$r['currency'];
+    $l = [$head, 'Customer:'];
+    foreach (['Name' => $cu['name'] ?? '', 'Company' => $cu['company'] ?? '', 'Email' => $cu['email'] ?? '', 'Phone' => $cu['phone'] ?? ''] as $k => $v) if (trim((string)$v) !== '') $l[] = "$k: " . trim((string)$v);
+    $l[] = ''; $l[] = 'Payment:'; foreach ($pay as $k => $v) if (trim((string)$v) !== '') $l[] = "$k: $v";
+    $l[] = ''; $l[] = 'Invoice:'; $l[] = 'Invoice: #' . $r['number_text'] . (trim((string)($r['title'] ?? '')) !== '' ? ' — ' . trim((string)$r['title']) : '');
+    $l[] = 'Invoice total: ' . money_fmt((int)$r['total'], $cur); $l[] = 'Paid so far: ' . money_fmt((int)$r['paid'], $cur);
+    $l[] = 'Balance due: ' . money_fmt(max(0, (int)$r['total'] - (int)$r['paid']), $cur); $l[] = 'Status: ' . (INV_STATUS_LABELS[inv_status($r)] ?? '');
+    $l[] = ''; $l[] = 'Open invoice in admin: ' . site_url() . '/admin/#/invoices/edit?id=' . $r['id'];
+    return implode("\n", $l);
+}
 function inv_record_online(array $r, string $provider, string $pid, int $amount, string $note, string $by, string $kind = 'payment', string $parent = '', string $method = ''): bool {
     if ($pid === '' || $amount === 0) return false;
     $pdo = idb();
@@ -355,12 +368,14 @@ function inv_record_online(array $r, string $provider, string $pid, int $amount,
     $m = money_fmt(abs($amount), $r['currency']);
     if ($kind === 'refund') {
         audit(null, 'invoice refund', '#' . $r['number_text'] . ' ' . $m . ' via ' . $provider);
-        notify_owner("Satin website: refund on invoice #{$r['number_text']}", "A $m refund ($provider) was recorded on invoice #{$r['number_text']}. Status: " . (INV_STATUS_LABELS[inv_status($r)] ?? '') . ".\n" . inv_public_url($r));
+        $cuN = (json_decode((string)$r['customer'], true) ?: [])['name'] ?? '';
+        notify_owner("Refund on invoice #{$r['number_text']} — $m" . ($cuN !== '' ? " · $cuN" : ''), inv_owner_text($r, "Refund issued on invoice #{$r['number_text']}", ['Refund' => $m, 'Through' => ucfirst($provider), 'Note' => $note]));
         inv_mail_update($r, "A refund of $m has been issued for invoice #{$r['number_text']}. It can take a few business days to appear on your statement.");
     } else {
         audit(null, 'invoice paid online', '#' . $r['number_text'] . ' ' . $m . ' via ' . $provider);
         try { require_once __DIR__ . '/push.php'; $cu = json_decode((string)$r['customer'], true) ?: []; push_event('invoices', '💰 Invoice #' . $r['number_text'] . ' paid ' . $m, trim(($cu['name'] ?? '') . ' · ' . $provider . ' · ' . (INV_STATUS_LABELS[inv_status($r)] ?? '')), '/admin/#/invoices/edit?id=' . $r['id'], 'inv-' . $r['number_text']); } catch (Throwable $e) {}
-        notify_owner("Satin website: invoice #{$r['number_text']} paid $m online", "Invoice #{$r['number_text']} received $m ($note). Status: " . (INV_STATUS_LABELS[inv_status($r)] ?? '') . ', balance ' . money_fmt(max(0, (int)$r['total'] - (int)$r['paid']), $r['currency']) . ".\n" . inv_public_url($r));
+        $cuN = (json_decode((string)$r['customer'], true) ?: [])['name'] ?? '';
+        notify_owner("Payment received: invoice #{$r['number_text']} — $m" . ($cuN !== '' ? " · $cuN" : ''), inv_owner_text($r, "Payment received online for invoice #{$r['number_text']}", ['Amount paid' => $m, 'Paid with' => $note !== '' ? $note : ucfirst($provider), 'Date' => toronto_today()]));
         inv_mail_update($r, "We received your payment of $m for invoice #{$r['number_text']}. Thank you!");
     }
     return true;
@@ -464,9 +479,15 @@ function public_invoice_route(string $path, string $method): void {
             $ok = inv_paypal_capture($r, (string)($v['orderId'] ?? ''));
             json_out(['status' => $ok ? 'paid' : 'pending', 'invoice' => inv_public(inv_get_row($r['id']))]);
         }
+        if ($path === '/api/invoice/affirm/confirm') { // back from Affirm: Stripe is asked directly
+            shop_limit('invaffirm:' . $r['id'], 20, 600);
+            $ok = inv_stripe_confirm($r, (string)($v['session'] ?? ''));
+            json_out(['status' => $ok ? 'paid' : 'pending', 'invoice' => inv_public(inv_get_row($r['id']))]);
+        }
         if (!inv_payable($r) || $r['status'] === 'draft') json_out(['error' => 'This invoice is not open for payment.', 'invoice' => inv_public($r)], 409);
         shop_limit('invpay:' . shop_ip(), 30, 3600, 'Too many payment attempts. Please wait and try again, or call 905-695-9147.');
         if ($path === '/api/invoice/pay-card') { $st = inv_pay_card($r, $v); json_out(['status' => $st, 'invoice' => inv_public(inv_get_row($r['id']))]); }
+        if ($path === '/api/invoice/affirm/create') json_out(['url' => inv_stripe_create($r, (string)($v['option'] ?? 'next'))]);
         if ($path === '/api/invoice/paypal/create') json_out(['orderId' => inv_paypal_create($r, (string)($v['option'] ?? 'next'), (string)($v['funding'] ?? ''))]);
     } catch (ShopError $e) { json_out(['error' => $e->getMessage()], 400); }
     json_out(['error' => 'Not found'], 404);
@@ -679,6 +700,23 @@ function invoices_route(string $r, string $method): void {
         audit($u, 'recorded payment', '#' . $row['number_text'] . ' ' . money_fmt($amt));
         json_out(['ok' => true, 'invoice' => inv_row(inv_get($row['id']), true)]);
     }
+    if ($r === '/invoices/payment/update' && $method === 'POST') { // correct a payment or refund entered by hand (amount, date, method, note)
+        $u = require_user('invoices.edit');
+        $v = body_json(4000);
+        $q = $pdo->prepare('SELECT * FROM inv_payments WHERE id = ?'); $q->execute([(string)($v['paymentId'] ?? '')]); $p = $q->fetch();
+        if (!$p) json_out(['error' => 'Payment not found'], 404);
+        if (($p['provider_id'] ?? '') !== '') json_out(['error' => 'Online payments and refunds come from ' . ucfirst((string)$p['provider']) . ' and cannot be edited. Use “Refund” instead.'], 400);
+        $isRf = ($p['kind'] ?? '') === 'refund' || (int)$p['amount'] < 0;
+        $amt = cents($v['amount'] ?? 0);
+        if ($amt <= 0) json_out(['error' => 'Enter the amount.'], 400);
+        if (!$isRf) { $q = $pdo->prepare('SELECT COALESCE(SUM(-amount),0) s FROM inv_payments WHERE parent_id = ?'); $q->execute([$p['id']]); $rf = (int)$q->fetch()['s']; if ($amt < $rf) json_out(['error' => 'This payment has ' . money_fmt($rf) . ' refunded, so the amount can’t be less than that.'], 400); }
+        $m = isset(INV_METHODS[$v['method'] ?? '']) ? (string)$v['method'] : (string)$p['method'];
+        $pdo->prepare('UPDATE inv_payments SET amount = ?, date = ?, method = ?, note = ? WHERE id = ?')->execute([$isRf ? -$amt : $amt, vdate($v['date'] ?? '', (string)$p['date']), $m, s($v['note'] ?? '', 300), $p['id']]);
+        inv_refresh_paid($p['invoice_id']);
+        $row = inv_get($p['invoice_id']);
+        audit($u, 'edited ' . ($isRf ? 'refund' : 'payment'), '#' . $row['number_text'] . ' ' . money_fmt(abs((int)$p['amount'])) . ' → ' . money_fmt($amt) . ' (' . inv_method_name($m) . ')');
+        json_out(['ok' => true, 'invoice' => inv_row($row, true)]);
+    }
     if ($r === '/invoices/payment/delete' && $method === 'POST') {
         $u = require_user('invoices.edit');
         $v = body_json(2000);
@@ -725,6 +763,8 @@ function invoices_route(string $r, string $method): void {
                     [$code, $j] = shop_paypal_raw($c, 'POST', '/v2/payments/captures/' . rawurlencode($p['provider_id']) . '/refund', ['amount' => ['value' => number_format($amt / 100, 2, '.', ''), 'currency_code' => 'CAD'], 'note_to_payer' => mb_substr($note ?: 'Refund for invoice #' . $row['number_text'], 0, 255)], 'invrf-' . $idem);
                     if ($code >= 300 || empty($j['id'])) json_out(['error' => 'PayPal refused the refund: ' . shop_paypal_error($j, $code)], 400);
                     $rid = (string)$j['id'];
+                } elseif ($p['provider'] === 'stripe') {
+                    [$rid, $amt] = inv_stripe_refund((string)$p['provider_id'], $amt, $idem);
                 } else json_out(['error' => 'Unknown payment provider.'], 400);
             } catch (ShopError $e) { json_out(['error' => $e->getMessage()], 400); }
             inv_record_online($row, $p['provider'], $rid, -$amt, 'Refund' . ($note ? ' · ' . $note : ''), $u['name'], 'refund', $p['id'], (string)$p['method']);

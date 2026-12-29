@@ -50,7 +50,7 @@ function bake_seo(string $path, array $seo): void {
     $html = (string)file_get_contents($f);
     $pdo = sdb();
     $q = $pdo->prepare('SELECT head FROM seo_originals WHERE path = ?'); $q->execute([$path]); $orig = $q->fetch();
-    $start = strpos($html, '<head>'); $end = strpos($html, '</head>');
+    $start = strpos($html, '<head><meta charset="utf-8">'); $end = strpos($html, '</head>');
     if ($start === false || $end === false) return;
     $head = substr($html, $start, $end - $start);
     if (!$orig) { $pdo->prepare('INSERT INTO seo_originals (path, head) VALUES (?,?)')->execute([$path, $head]); $base = $head; }
@@ -301,8 +301,8 @@ function seo_tools_html(array $t): string {
 function seo_tools_apply_html(string $s, string $block): string {
     $s = preg_replace('#' . preg_quote(SEO_TOOLS_START, '#') . '.*?' . preg_quote(SEO_TOOLS_END, '#') . '#s', '', $s);
     if ($block === SEO_TOOLS_START . SEO_TOOLS_END) return $s;
-    $i = strpos($s, '<meta charset="utf-8">');
-    if ($i !== false) { $i += strlen('<meta charset="utf-8">'); return substr($s, 0, $i) . $block . substr($s, $i); }
+    $i = strpos($s, '');
+    if ($i !== false) { $i += strlen(''); return substr($s, 0, $i) . $block . substr($s, $i); }
     $i = strpos($s, '<head>');
     return $i === false ? $s : substr($s, 0, $i + 6) . $block . substr($s, $i + 6);
 }

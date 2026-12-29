@@ -14,7 +14,7 @@ const T = {
   fr: {eb: 'Vêtements personnalisés · Vaughan', h: ['Votre marque,', 'sur de vrais vêtements.'], sub: 'Choisissez un vêtement sur le portant et créez-le en 3D — modèles, mascottes, logos et vos fichiers. DTF, vinyle et broderie, sans minimum.', hint: 'Survolez un vêtement : il se tourne vers vous', tap: 'Touchez un vêtement pour voir l’avant', design: 'Créer', colours: 'Couleur', steps: [['Créez en 3D', 'Des centaines de modèles et d’éléments, ou votre logo.'], ['Approuvez la maquette', 'Avant et dos avant de payer.'], ['On imprime', 'Imprimé à Vaughan. Ramassage ou livraison dans la RGT.']], all: 'Créer en 3D', from: 'Dès une pièce'},
   es: {eb: 'Ropa personalizada · Vaughan', h: ['Tu marca,', 'en ropa real.'], sub: 'Elige una prenda del perchero y diséñala en 3D — plantillas, mascotas, logotipos y tu arte. DTF, vinilo y bordado, sin mínimos.', hint: 'Pasa el cursor sobre una prenda: gira hacia ti', tap: 'Toca una prenda para ver el frente', design: 'Diseñar', colours: 'Color', steps: [['Diseña en 3D', 'Cientos de plantillas y elementos, o sube tu logotipo.'], ['Aprueba la maqueta', 'Frente y espalda antes de pagar.'], ['Lo imprimimos', 'Impreso en Vaughan. Recogida o entrega en el GTA.']], all: 'Diseñar en 3D', from: 'Desde una pieza'}
 }[LANG];
-const COLOURS = [['Navy', '#1f2a44'], ['White', '#f4f4f2'], ['Black', '#1b1c1f'], ['Heather Grey', '#9ea3a8'], ['Ice Blue', '#9cc7ec'], ['Red', '#b3202b'], ['Forest', '#24452f'], ['Sand', '#d8c7a6']];
+const COLOURS = [['Navy', '#1f2a44'], ['White', '#f4f4f2'], ['Black', '#1b1c1f'], ['Heather Grey', '#9ea3a8'], ['Ice Blue', '#9cc7ec'], ['Red', '#C8141B'], ['Forest', '#24452f'], ['Sand', '#d8c7a6']];
 const ARROW = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
 const link = g => `${PRE}/design-studio/?product=${g.id}&item=${g.uid}&from=rack`;
 const name = g => g[LANG] || g.en;
@@ -22,12 +22,12 @@ const name = g => g[LANG] || g.en;
 const CSS = `.ap-rack-page{grid-column:1/-1;width:100%;min-width:0;padding:clamp(20px,3vw,44px) 0 clamp(40px,5vw,70px)}
 .ap-head{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.9fr);gap:28px;align-items:end;margin-bottom:10px}
 .ap-head .ap-h1{margin:10px 0 0;color:var(--ink);max-width:none;font-size:clamp(36px,4.6vw,66px);line-height:.98;letter-spacing:-.045em;font-weight:700}
-.ap-head .ap-h1 span{display:block}.ap-head .ap-h1 span+span{color:var(--ice-2,#b5162f)}
+.ap-head .ap-h1 span{display:block}.ap-head .ap-h1 span+span{color:var(--ice-2,#C8141B)}
 .ap-head>p{margin:0;color:var(--ink-2);font-size:clamp(15px,1.2vw,18px);line-height:1.55;max-width:48ch}
 .ap-rack-page{display:block}
 .ap-rack-page .ap-stage{position:relative;display:block;height:clamp(420px,50vw,680px);width:100vw;margin-bottom:clamp(10px,2vw,28px)!important;max-width:100vw;aspect-ratio:auto;margin:0 0 0 calc(50% - 50vw);background:radial-gradient(ellipse at 50% 85%,rgba(255,255,255,.95),rgba(233,240,247,.6) 45%,transparent 72%)}
 .ap-stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:pan-y;outline:none}
-.ap-wait{position:absolute;inset:0;display:grid;place-items:center}.ap-wait i{width:40px;height:40px;border-radius:50%;border:3px solid rgba(59,130,196,.18);border-top-color:var(--ice,#d71f3a);animation:iceSpin .9s linear infinite}
+.ap-wait{position:absolute;inset:0;display:grid;place-items:center}.ap-wait i{width:40px;height:40px;border-radius:50%;border:3px solid rgba(59,130,196,.18);border-top-color:var(--ice,#ED1C24);animation:iceSpin .9s linear infinite}
 .ap-stage.ready .ap-wait{display:none}
 .ap-stage.ap-photo{height:auto!important;width:calc(100% - 32px);max-width:760px;margin:8px auto 18px!important;background:none}
 .ap-stage.ap-photo img{display:block;width:100%;height:auto;border-radius:18px;box-shadow:0 18px 40px -18px rgba(20,32,44,.35)}
@@ -37,18 +37,18 @@ const CSS = `.ap-rack-page{grid-column:1/-1;width:100%;min-width:0;padding:clamp
 .ap-tip.on{opacity:1;pointer-events:auto;transform:translate(-50%,calc(-100% - 8px))}
 .ap-tip b{display:block;font-size:16px;color:var(--ink)}.ap-tip small{display:block;color:var(--mut);font-size:12px;margin:2px 0 10px}
 .ap-tip a{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 14px;border-radius:999px;background:var(--ink);color:#fff;text-decoration:none;font-weight:700;font-size:13.5px}
-.ap-tip a:hover{background:var(--ice-2,#b5162f)}
+.ap-tip a:hover{background:var(--ice-2,#C8141B)}
 .ap-sw{display:flex;align-items:center;gap:10px;justify-content:center;flex-wrap:wrap;margin:clamp(22px,3vw,40px) 0 26px;position:relative;z-index:2}
 .ap-sw span{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mut)}
 .ap-sw button{width:28px;height:28px;border-radius:50%;border:0;cursor:pointer;box-shadow:inset 0 0 0 1px rgba(0,0,0,.14);transition:transform .2s}
-.ap-sw button[aria-pressed=true]{transform:scale(1.15);box-shadow:inset 0 0 0 1px rgba(0,0,0,.14),0 0 0 2px #fff,0 0 0 4px var(--ice,#d71f3a)}
+.ap-sw button[aria-pressed=true]{transform:scale(1.15);box-shadow:inset 0 0 0 1px rgba(0,0,0,.14),0 0 0 2px #fff,0 0 0 4px var(--ice,#ED1C24)}
 .ap-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px}.ap-cards .apl-th{width:64px;height:64px;margin-bottom:4px}.ap-from{font-size:13px;color:var(--mut);font-weight:600}
 .ap-cards a{display:flex;flex-direction:column;gap:6px;padding:16px 14px;border-radius:18px;background:rgba(255,255,255,.7);border:1px solid var(--line);text-decoration:none;color:var(--ink);transition:transform .3s,box-shadow .3s,border-color .3s}
-.ap-cards a:hover,.ap-cards a.on{transform:translateY(-3px);box-shadow:var(--shadow-lg);border-color:var(--ice-3,#f08a98)}
-.ap-cards b{font-size:15px}.ap-cards small{color:var(--mut);font-size:12px;line-height:1.35}.ap-cards em{margin-top:auto;padding-top:8px;font-style:normal;font-weight:700;font-size:13px;color:var(--ice-2,#b5162f);display:inline-flex;align-items:center;gap:6px}
+.ap-cards a:hover,.ap-cards a.on{transform:translateY(-3px);box-shadow:var(--shadow-lg);border-color:var(--ice-3,#F39A9E)}
+.ap-cards b{font-size:15px}.ap-cards small{color:var(--mut);font-size:12px;line-height:1.35}.ap-cards em{margin-top:auto;padding-top:8px;font-style:normal;font-weight:700;font-size:13px;color:var(--ice-2,#C8141B);display:inline-flex;align-items:center;gap:6px}
 .ap-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:clamp(30px,4vw,56px)}
 .ap-steps div{padding:22px;border-radius:20px;background:linear-gradient(180deg,rgba(255,255,255,.85),rgba(255,255,255,.5));border:1px solid var(--line)}
-.ap-steps i{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--ice-soft,#fdecee);color:var(--ice-2,#b5162f);font-style:normal;font-weight:800;margin-bottom:12px}
+.ap-steps i{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--ice-soft,#FFF3F3);color:var(--ice-2,#C8141B);font-style:normal;font-weight:800;margin-bottom:12px}
 .ap-steps b{display:block;font-size:17px;margin-bottom:6px}.ap-steps p{margin:0;color:var(--mut);font-size:14.5px;line-height:1.5}
 @media(max-width:1000px){.ap-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){.ap-head{grid-template-columns:1fr}.ap-stage{height:420px}.ap-cards{grid-template-columns:repeat(2,minmax(0,1fr))}.ap-steps{grid-template-columns:1fr}}`;
@@ -60,11 +60,11 @@ const DROP = {
   fr: {k: 'Vêtements personnalisés · Vaughan', a: 'Portez', b: 'Votre marque', l: 'Sans minimum', r: 'Dès 1 pièce', p: 'T-shirts, hoodies, polos, chandails et casquettes, imprimés ou brodés avec votre logo. Créez-les en 3D, voyez le résultat, on les fabrique.', c1: 'Créer en 3D', c2: 'Obtenir un prix'},
   es: {k: 'Ropa personalizada · Vaughan', a: 'Viste', b: 'Tu marca', l: 'Sin mínimos', r: 'Desde 1 pieza', p: 'Camisetas, sudaderas, polos y gorras, impresos o bordados con tu logo. Diséñalo en 3D, míralo en la prenda y lo fabricamos.', c1: 'Diseña en 3D', c2: 'Pedir precio'}
 }[LANG];
-const DROP_CSS = `.ap-drop{position:relative;overflow:hidden;background:radial-gradient(70% 60% at 88% 35%,#fde4e7 0%,rgba(255,225,237,0) 62%),radial-gradient(55% 55% at 6% 85%,#eef0f3 0%,rgba(228,234,246,0) 70%),#fbfbfd;padding:clamp(26px,3.4vw,48px) 0 0;isolation:isolate}
+const DROP_CSS = `.ap-drop{position:relative;overflow:hidden;background:radial-gradient(70% 60% at 88% 35%,#FDECEC 0%,rgba(253,236,236,0) 62%),radial-gradient(55% 55% at 6% 85%,#eef0f3 0%,rgba(228,234,246,0) 70%),#fbfbfd;padding:clamp(26px,3.4vw,48px) 0 0;isolation:isolate}
 .ap-drop .apd-in{position:relative;max-width:1240px;margin:0 auto;padding:0 20px;text-align:center}
 .ap-drop .apd-k{font-size:13px;font-weight:700;letter-spacing:.42em;text-transform:uppercase;color:#14202c;margin:0 0 10px}
 .ap-drop .apd-stage{position:relative;display:grid;justify-items:center}
-.ap-drop .apd-t{position:absolute;inset:0 0 auto;display:grid;justify-items:center;line-height:.84;font-weight:900;text-transform:uppercase;color:#d71f3a;letter-spacing:-.02em;margin:0;z-index:1}
+.ap-drop .apd-t{position:absolute;inset:0 0 auto;display:grid;justify-items:center;line-height:.84;font-weight:900;text-transform:uppercase;color:#ED1C24;letter-spacing:-.02em;margin:0;z-index:1}
 .ap-drop .apd-a{font-size:clamp(48px,7.6vw,118px)}
 .ap-drop .apd-b{font-size:clamp(56px,12.6vw,200px);white-space:nowrap;letter-spacing:-.035em}
 .ap-drop .apd-row{display:flex;justify-content:space-between;width:min(100%,1120px);font-size:clamp(28px,5vw,80px);margin-top:.14em;color:#14202c}
@@ -73,7 +73,7 @@ const DROP_CSS = `.ap-drop{position:relative;overflow:hidden;background:radial-g
 .ap-drop .apd-p{position:relative;z-index:3;max-width:580px;margin:0 auto;padding:22px 20px 0;font-size:16.5px;line-height:1.55;color:#334155;text-align:center}
 .ap-drop .apd-cta{position:relative;z-index:3;display:flex;gap:12px;justify-content:center;flex-wrap:wrap;padding:18px 20px clamp(34px,4vw,60px)}
 .ap-drop .apd-cta a{display:inline-flex;align-items:center;gap:8px;min-height:50px;padding:0 26px;border-radius:999px;font-weight:700;font-size:15.5px;text-decoration:none;transition:transform .2s,box-shadow .2s}
-.ap-drop .apd-cta a:first-child{background:#d71f3a;color:#fff;box-shadow:0 10px 26px rgba(215,31,58,.32)}
+.ap-drop .apd-cta a:first-child{background:#ED1C24;color:#fff;box-shadow:0 10px 26px rgba(237,28,36,.32)}
 .ap-drop .apd-cta a:last-child{background:#14202c;color:#fff}
 .ap-drop .apd-cta a:hover{transform:translateY(-2px)}
 @media(max-width:720px){.ap-drop .apd-k{letter-spacing:.24em;font-size:11.5px}.ap-drop .apd-img{width:min(74vw,340px);margin-top:14vw}.ap-drop .apd-row{display:none}.ap-drop .apd-b{font-size:clamp(40px,14vw,90px)}.ap-drop .apd-a{font-size:clamp(36px,11vw,64px)}}
@@ -97,7 +97,7 @@ export function mountRackPage(main) {
   if (!document.getElementById('ap-rack-css')) { const st = document.createElement('style'); st.id = 'ap-rack-css'; st.textContent = CSS + THUMB_CSS; document.head.append(st); }
   const sec = document.createElement('section'); sec.className = 'ap-rack-page'; sec.dataset.cmsSkip = '';
   sec.innerHTML = `<div class="wrap"><div class="ap-head"><div><span class="eyebrow">${T.eb}</span><p class="ap-h1" role="heading" aria-level="2"><span>${T.h[0]}</span><span>${T.h[1]}</span></p></div><p>${T.sub}</p></div></div>
-  <div class="ap-stage"><div class="ap-wait"><i></i></div><div class="ap-hint"><i></i>${matchMedia('(hover: hover)').matches ? T.hint : T.tap}</div><div class="ap-tip"><b></b><small></small><a href="#">${T.design} ${ARROW}</a></div></div>
+  <div class="ap-stage"><div class="ap-wait"><i></i></div><div class="ap-hint"><i></i>${matchMedia('(hover: hover)').matches ? T.hint : T.tap}</div><div class="ap-tip"><b></b><small></small><span class="ap-tp"></span><a href="#">${T.design} ${ARROW}</a></div></div>
   <div class="wrap"><div class="ap-sw"><span>${T.colours}</span>${COLOURS.map(([n, c], i) => `<button type="button" title="${n}" aria-label="${n}" aria-pressed="${i === 0}" style="background:${c}" data-c="${c}"></button>`).join('')}</div>
   <div class="ap-cards">${RACK.map(g => `<a href="${link(g)}" data-k="${g.uid}">${thumbHTML(LINEUP.find(i => i.id === g.uid))}<b>${name(g)}</b><small>${g.note}</small><span class="ap-from" data-from="${g.id}"></span><em>${T.design} ${ARROW}</em></a>`).join('')}</div>
   <div class="ap-steps">${T.steps.map(([b, p], i) => `<div><i>${i + 1}</i><b>${b}</b><p>${p}</p></div>`).join('')}</div></div>`;
@@ -183,16 +183,16 @@ async function rack(stage, sec) {
   }
   const fit = () => { const r = stage.getBoundingClientRect(); renderer.setSize(r.width, r.height, false); camera.aspect = r.width / Math.max(1, r.height);
     const vf = THREE.MathUtils.degToRad(camera.fov / 2), halfW = W / 2 * 1.08, halfH = H / 2 * 1.12;
-    const d = Math.max(halfH / Math.tan(vf), halfW / (Math.tan(vf) * camera.aspect)); camera.position.set(0, H * .62, d * 1.02); camera.lookAt(0, H * .5, 0); camera.updateProjectionMatrix(); };
+    const d = Math.max(halfH / Math.tan(vf), halfW / (Math.tan(vf) * camera.aspect)); camera.position.set(0, H * .62, d * 1.02); camera.lookAt(0, H * .5, 0); camera.near = Math.max(1, d * .4); camera.far = d * 4; camera.updateProjectionMatrix(); /* tight depth range: no flicker between the cloth layers */ };
   new ResizeObserver(fit).observe(stage); fit();
   // interaction
   const tip = stage.querySelector('.ap-tip'), cards = [...sec.querySelectorAll('.ap-cards a')];
   const ray = new THREE.Raycaster(), mv = new THREE.Vector2(); let hot = null, pinned = null;
   const pick = e => { const r = renderer.domElement.getBoundingClientRect(); mv.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1); ray.setFromCamera(mv, camera);
     const hit = ray.intersectObjects(items.map(it => it.mesh), false)[0]; return hit ? items.find(it => it.mesh === hit.object) : null; };
-  const place = it => { const p = new THREE.Vector3(it.x, H + 3, 14).project(camera); tip.style.left = (p.x + 1) / 2 * stage.clientWidth + 'px'; tip.style.top = (1 - p.y) / 2 * stage.clientHeight + 'px'; };
+  const place = it => { const p = new THREE.Vector3(it.x, H - 44, 14).project(camera); tip.style.left = (p.x + 1) / 2 * stage.clientWidth + 'px'; tip.style.top = (1 - p.y) / 2 * stage.clientHeight + 'px'; };
   const setHot = it => { if (hot === it) return; hot = it; renderer.domElement.style.cursor = it ? 'pointer' : 'default'; cards.forEach(c => c.classList.toggle('on', !!it && c.dataset.k === it.g.uid));
-    if (it) { tip.querySelector('b').textContent = name(it.g); tip.querySelector('small').textContent = it.g.note; tip.querySelector('a').href = link(it.g); place(it); tip.classList.add('on'); } else tip.classList.remove('on'); };
+    if (it) { tip.querySelector('b').textContent = name(it.g); tip.querySelector('small').textContent = it.g.note; tip.querySelector('.ap-tp').textContent = (sec.querySelector('.ap-from[data-from="' + it.g.id + '"]') || {}).textContent || ''; tip.querySelector('a').href = link(it.g); place(it); tip.classList.add('on'); } else tip.classList.remove('on'); };
   renderer.domElement.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') setHot(pick(e) || (pinned || null)); });
   renderer.domElement.addEventListener('pointerleave', () => setHot(pinned));
   renderer.domElement.addEventListener('click', e => { const it = pick(e); if (!it) { pinned = null; setHot(null); return; }

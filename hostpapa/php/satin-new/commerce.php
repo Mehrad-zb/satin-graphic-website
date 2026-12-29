@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__ . '/stripe.php'; // Affirm through Stripe (pay over time)
 // Online ordering (port of the Worker's studio/checkout/payments code):
 // artwork uploads, server-side cart + checkout, Square Payment Links + webhook, vehicle templates (digital downloads).
 // Prices are always recomputed from the price rules (formula.php). Money is stored in cents (CAD).
@@ -220,7 +221,9 @@ function shop_spec(array $rule, array $values): array {
 function shop_choices(array $rule, array $values): array {
     $o = [];
     foreach ($rule['fields'] as $f) {
-        if ($f['type'] !== 'select' || in_array($f['key'], ['quantity', 'print_sides', 'size'], true)) continue;
+        if (($f['type'] ?? '') === 'checkbox' && !str_starts_with((string)$f['key'], 'loc_') && $f['key'] !== 'design' && !empty($values[$f['key']])) { $o[] = ['label' => 'Add-on', 'text' => ucfirst((string)preg_replace('/^Add\s+/i', '', (string)$f['label']))]; continue; } // extras (bases, water bag…)
+        if ($f['type'] !== 'select' || in_array($f['key'], ['quantity', 'print_sides'], true)) continue;
+        if ($f['key'] === 'size') { $sl = ''; foreach ($f['options'] as $x) if ((float)$x['value'] === (float)($values['size'] ?? null)) $sl = (string)$x['label']; if ($sl === '' || preg_match('/^\s*[\d.]+\s*(″|"|in)?\s*[×x]\s*[\d.]/u', $sl)) continue; } // sizes like "Medium · 12 ft" are listed; plain dimensions come from the print spec
         $label = ''; foreach ($f['options'] as $x) if ((float)$x['value'] === (float)($values[$f['key']] ?? null)) $label = (string)$x['label'];
         if ($f['key'] === 'placement' && preg_match('/^choose locations$/i', $label)) { // apparel multi-location: list the chosen print locations
             $locs = []; foreach ($rule['fields'] as $l) if (($l['type'] ?? '') === 'checkbox' && str_starts_with((string)$l['key'], 'loc_') && !empty($values[$l['key']])) $locs[] = (string)$l['label'];
@@ -493,6 +496,12 @@ function shop_totals(array $d): array {
         $code = (string)$d['coupon'];
         try { $disc = shop_coupon_eval($code, shop_coupon_lines($d['items']), $d['address']['email'] ?? null, $sub)['discount']; } catch (ShopError $e) { $err = $e->getMessage(); }
     }
+    // Approved reseller signed in: reseller price (regular − N %) on the whole order, unless a discount code gives more. Dec 2026.
+    if ($sub > 0 && !empty($_COOKIE['satin_customer'])) {
+        try { require_once __DIR__ . '/customer.php'; $cu = cust_current();
+            if ($cu && cust_is_reseller($cu)) { $rd = 0; foreach (shop_coupon_lines($d['items']) as $n => $l) $rd += (int)round($l['net'] * cust_line_pct($cu, $l['product'], $l['category'], (string)($d['items'][$n]['path'] ?? '')) / 100); // % per product / category / reseller (Admin → Customer login & accounts)
+                if ($rd > $disc) { $disc = min($rd, $sub); $code = 'RESELLER'; $err = null; } } } catch (Throwable $e) { }
+    }
     $base = $sub - $disc + $ship; // discount before tax; never below zero
     $tax = $rate !== null ? (int)round($base * $rate / 100) : null;
     return ['subtotal' => $sub, 'discount' => $disc, 'coupon' => $code, 'couponError' => $err, 'shipping' => $ship, 'tax' => $tax, 'rate' => $rate, 'total' => $tax === null ? null : $base + $tax, 'currency' => 'CAD', 'taxReady' => $rate !== null];
@@ -517,7 +526,7 @@ function shop_status(array $draft, int $revision): array {
     // Without any provider the card button stays enabled so the order can still be placed: it is saved as awaiting payment and the
     // owner sends a payment link (paymentMode tells the page which will happen: square, paypal, both or manual).
     return ['draft' => $draft, 'revision' => $revision, 'totals' => shop_totals($draft), 'paymentMode' => $sq && $pp ? 'both' : ($sq ? 'square' : ($pp ? 'paypal' : 'manual')),
-        'connections' => ['login' => false, 'square' => $sq || !$pp, 'paypal' => $pp, 'shipping' => false, 'preflight' => false], 'payments' => shop_public_payment_config()];
+        'connections' => ['login' => false, 'square' => $sq || !$pp, 'paypal' => $pp, 'stripe' => shop_stripe_ready(), 'shipping' => false, 'preflight' => false], 'payments' => shop_public_payment_config()];
 }
 function shop_complete(array $i): bool { return !empty($i['designRequested']) || ($i['artworkAccepted'] ?? false) === true; }
 
@@ -646,7 +655,7 @@ function shop_mark_paid(array $o, string $paymentId, string $how): bool {
         $cur = shop_order($o['id']); $tag = '[paid-after-cancel:' . mb_substr($paymentId, 0, 120) . ']';
         if ($cur && $cur['status'] === 'cancelled' && $paymentId !== '' && !str_contains((string)$cur['admin_notes'], $tag)) {
             shop_db()->prepare('UPDATE shop_orders SET admin_notes = ?, updated_at = ? WHERE id = ?')->execute([trim($cur['admin_notes'] . "\n$tag Payment received ($how) for this cancelled order — refund it or restore the order."), now_iso(), $cur['id']]);
-            notify_owner("Satin website: payment received for CANCELLED order {$cur['number']}", "A payment ($how, id $paymentId) arrived for order {$cur['number']}, which is cancelled. Refund the customer or set the order back to paid in Admin → Orders.\n\n" . site_url() . '/admin/#/orders?id=' . $cur['id']);
+            notify_owner("Payment received for CANCELLED order {$cur['number']} — {$cur['name']}", "Payment received for a cancelled order\nTo do: Refund the customer, or set the order back to paid\nOrder: {$cur['number']}\nPaid with: $how\nPayment ID: $paymentId\n\n" . shop_owner_customer_text($cur) . "\n\nOpen order in admin: " . site_url() . '/admin/#/orders?id=' . $cur['id']);
         }
         return false;
     }
@@ -780,12 +789,16 @@ function shop_route_inner(string $path, string $method): void {
     if ($path === '/api/payments/config' && $method === 'GET') {
         header('Cache-Control: public, max-age=300');
         $cfg = shop_public_payment_config();
-        json_out(['square' => $cfg['square'] && $cfg['square']['afterpay'] ? $cfg['square'] : null, 'paypal' => $cfg['paypal'] && $cfg['paypal']['payLater'] ? $cfg['paypal'] : null]);
+        json_out(['square' => $cfg['square'] && $cfg['square']['afterpay'] ? $cfg['square'] : null, 'paypal' => $cfg['paypal'] && $cfg['paypal']['payLater'] ? $cfg['paypal'] : null, 'affirm' => ($cfg['affirm'] ?? null) && shop_stripe()['affirm'] && str_starts_with(shop_stripe()['publishableKey'], 'pk_') ? $cfg['affirm'] + ['pk' => shop_stripe()['publishableKey']] : null]);
     }
     // ---- Square webhook ----
     if ($path === '/api/payments/webhook/square') {
         if ($method !== 'POST') json_out(['error' => 'Use POST'], 405);
         shop_square_webhook();
+    }
+    if ($path === '/api/payments/webhook/stripe') {
+        if ($method !== 'POST') json_out(['error' => 'Use POST'], 405);
+        shop_stripe_webhook();
     }
     if ($path === '/api/payments/webhook/paypal') {
         if ($method !== 'POST') json_out(['error' => 'Use POST'], 405);
@@ -913,7 +926,7 @@ function shop_route_inner(string $path, string $method): void {
 
 function shop_download_error(string $msg): void {
     http_response_code(410); header('Content-Type: text/html; charset=utf-8');
-    echo '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Download · Satin Graphic</title><body style="font:16px system-ui;padding:40px;max-width:560px;margin:auto"><h1>Download unavailable</h1><p>' . htmlspecialchars($msg, ENT_QUOTES, 'UTF-8') . '</p><p><a href="/satin/">Satin Graphic</a> · info@satingraphic.ca</p>';
+    echo '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Download · Satin Graphic</title><body style="font:16px system-ui;padding:40px;max-width:560px;margin:auto"><h1>Download unavailable</h1><p>' . htmlspecialchars($msg, ENT_QUOTES, 'UTF-8') . '</p><p><a href="/satin/">Satin Graphic</a> · info@satingraphic.ca</p>';
     exit;
 }
 function shop_send_digital(string $orderId, string $itemId, ?string $sessionId): void {
@@ -983,6 +996,7 @@ function shop_checkout_route(string $path, string $method): void {
         $o = shop_is_uuid($_GET['id'] ?? null) ? shop_order((string)$_GET['id']) : null;
         if (!$o || !hash_equals($o['session_id'], $sid)) json_out(['error' => 'Order not found'], 404);
         if ($o['status'] === 'awaiting_payment' && $o['provider'] === 'paypal' && $o['provider_order_id'] !== '') { shop_paypal_verify($o, false); $o = shop_order($o['id']); }
+        if ($o['status'] === 'awaiting_payment' && $o['provider'] === 'stripe' && $o['provider_order_id'] !== '') { shop_stripe_order_verify($o); $o = shop_order($o['id']); } // back from Affirm
         // Returning from Square: the webhook usually lands within seconds, so wait up to ~8 s (and ask Square directly twice).
         if ($o['status'] === 'awaiting_payment' && $o['provider'] === 'square' && $o['provider_order_id'] !== '') {
             for ($i = 0; $i < 8; $i++) {
@@ -1011,7 +1025,7 @@ function shop_checkout_route(string $path, string $method): void {
         $list = '';
         foreach ((array)($p['templates'] ?? []) as $t) if (is_array($t) && preg_match('#^/(?!/)[^\s"\'<>]*$#', (string)($t['url'] ?? ''))) $list .= '<li><a href="' . $e($t['url']) . '">' . $e($t['label'] ?? 'Template') . '</a></li>';
         header('Content-Type: text/html; charset=utf-8');
-        echo '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PDF templates · Satin</title><style>body{font:16px system-ui;background:#f3f5f8;color:#172438;margin:0;padding:32px}main{max-width:650px;margin:auto;background:white;border-radius:16px;padding:32px}li{margin:16px 0}a{color:#b00040}</style><main><h1>' . $e($item['name']) . ' PDF templates</h1><p>Your ordered trim size: ' . $e($item['spec']['width']) . ' × ' . $e($item['spec']['height']) . ' in.</p>' . ($list ? "<ul>$list</ul>" : '<p>No PDF template is currently available for this product.</p>') . '<p><a href="/satin/checkout/">Return to checkout</a></p></main></html>';
+        echo '<!doctype html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PDF templates · Satin</title><style>body{font:16px system-ui;background:#f3f5f8;color:#172438;margin:0;padding:32px}main{max-width:650px;margin:auto;background:white;border-radius:16px;padding:32px}li{margin:16px 0}a{color:#b00040}</style><main><h1>' . $e($item['name']) . ' PDF templates</h1><p>Your ordered trim size: ' . $e($item['spec']['width']) . ' × ' . $e($item['spec']['height']) . ' in.</p>' . ($list ? "<ul>$list</ul>" : '<p>No PDF template is currently available for this product.</p>') . '<p><a href="/satin/checkout/">Return to checkout</a></p></main></html>';
         exit;
     }
 
@@ -1038,6 +1052,10 @@ function shop_checkout_route(string $path, string $method): void {
             $prod = shop_product_for_rule($ruleId);
             if (!$prod || !preg_match('#/print-shop/|/wallpaper|/window-graphics|/apparel|/shop/#', (string)$prod['path'])) continue;
             if (isset($prod['stock']) && $prod['stock'] !== null) continue; // stocked items need inventory confirmation
+            if (preg_match('#/shop/(?:vehicle-wrap-designs|vehicle-templates|vehicle-wrap-prints|materials-tools|design-services)(?:/|$)#', (string)$prod['path'])) { // trade shop: approved resellers only (Dec 2026)
+                require_once __DIR__ . '/customer.php';
+                if (!cust_is_reseller()) throw new ShopError('“' . (string)$prod['name'] . '” is for reseller accounts. Sign in with your approved reseller account to order it.');
+            }
             $rawKey = $a['id'] ?? null; // the cart's ids are JS numbers: keep the same text as String(id) in the browser
             $key = mb_substr(is_string($rawKey) ? $rawKey : (is_int($rawKey) || is_float($rawKey) ? (string)json_encode($rawKey) : ''), 0, 80);
             if ($key === '') continue;
@@ -1141,7 +1159,8 @@ function shop_checkout_payment(array $s, array $v, array $draft, int $revision, 
     $sid = $s['id']; $pdo = shop_db();
     shop_limit('shoppay:' . shop_ip(), 20, 3600, 'Too many checkout attempts. Please wait and try again, or call 905-695-9147.');
     $prov = (string)($v['provider'] ?? ''); $sqReady = shop_square_ready(); $ppReady = shop_paypal_ready();
-    if (!in_array($prov, ['square', 'paypal'], true)) throw new ShopError('Choose a payment method.');
+    if (!in_array($prov, ['square', 'paypal', 'stripe'], true)) throw new ShopError('Choose a payment method.');
+    if ($prov === 'stripe' && !shop_stripe_ready()) json_out(['error' => 'Affirm is not available right now. Pay by card or PayPal instead.'], 503);
     if ($prov === 'paypal' && !$ppReady) json_out(['error' => 'PayPal is not available right now. Pay by card instead.'], 503);
     if ($prov === 'square' && !$sqReady && $ppReady) json_out(['error' => 'Card payment is not available right now. Use PayPal.'], 503);
     if ($card && !$sqReady) json_out(['error' => 'Card payment is not available right now.'], 503);
@@ -1197,12 +1216,16 @@ function shop_checkout_payment(array $s, array $v, array $draft, int $revision, 
     if ($o['payment_url'] !== '' && $o['provider'] === $prov) json_out(['order' => shop_public_order($o)]);
     $switched = $o['payment_url'] !== '';
     if ($switched) { // keep a trace of the earlier link so a late payment on it can still be matched (see webhooks)
-        $tag = ($o['provider'] === 'square' ? 'sq:' : 'pp:') . $o['provider_order_id'];
+        $tag = ($o['provider'] === 'square' ? 'sq:' : ($o['provider'] === 'stripe' ? 'st:' : 'pp:')) . $o['provider_order_id'];
         shop_db()->prepare('UPDATE shop_orders SET admin_notes = ?, updated_at = ? WHERE id = ?')->execute([trim($o['admin_notes'] . "\n[payment] Buyer switched from {$o['provider']} to $prov; earlier checkout [$tag]"), now_iso(), $o['id']]);
         $o = shop_order($o['id']);
     }
     $return = site_url() . '/satin/checkout/?payment=' . $o['id'];
     $why = 'no online payment provider is connected';
+    if ($prov === 'stripe') { // Affirm (monthly payments) through Stripe Checkout
+        if (!shop_affirm_ok((int)$o['total'])) throw new ShopError('Affirm is available for orders from $50 to $30,000.');
+        $o = shop_stripe_order_link($o, $return); json_out(['order' => shop_public_order($o)]);
+    }
     if ($prov === 'square' && $sqReady) {
         try { $o = shop_square_link($o, $return, $switched ? $o['id'] . '-' . time() : $o['id']); json_out(['order' => shop_public_order($o)]); }
         catch (Throwable $e) { error_log('satin square link: ' . $e->getMessage()); $why = 'Square payment link failed: ' . $e->getMessage(); }
@@ -1546,12 +1569,12 @@ function shop_paypal_webhook(): void {
             else error_log('satin paypal webhook: capture does not match order ' . $o['number']);
         } elseif ($type === 'PAYMENT.CAPTURE.DENIED') {
             shop_paypal_note($o, 'PayPal capture denied ' . ($r['id'] ?? ''));
-            notify_owner("Satin website: PayPal payment denied for {$o['number']}", "PayPal denied the payment for order {$o['number']} ({$o['name']}, {$o['email']}). The order stays awaiting payment.");
+            notify_owner("PayPal payment denied: order {$o['number']} — {$o['name']}", "PayPal denied a payment\nOrder: {$o['number']}\nStatus: Still awaiting payment\n\n" . shop_owner_customer_text($o) . "\n\nOpen order in admin: " . site_url() . '/admin/#/orders?id=' . $o['id']);
         } else {
             $full = $cur === 'CAD' && $amt >= (int)$o['total'];
             shop_paypal_note($o, 'PayPal refund ' . ($r['id'] ?? '') . ': ' . $cur . ' ' . ($r['amount']['value'] ?? '?') . ($full ? ' (full)' : ' (partial)'));
             if ($full) shop_db()->prepare("UPDATE shop_orders SET status = 'refunded', updated_at = ? WHERE id = ?")->execute([now_iso(), $o['id']]);
-            notify_owner("Satin website: PayPal refund for {$o['number']}", "PayPal reported a " . ($full ? 'full' : 'partial') . " refund of $cur " . ($r['amount']['value'] ?? '?') . " for order {$o['number']}.");
+            notify_owner("PayPal refund: order {$o['number']} — {$o['name']}", "PayPal refund\nOrder: {$o['number']}\nRefund: $cur " . ($r['amount']['value'] ?? '?') . ' (' . ($full ? 'full' : 'partial') . ")\n\n" . shop_owner_customer_text($o) . "\n\nOpen order in admin: " . site_url() . '/admin/#/orders?id=' . $o['id']);
         }
     }
     json_out(['received' => true]);
@@ -1563,7 +1586,8 @@ function shop_public_payment_config(): array {
     $sq = shop_square(); $pp = shop_paypal();
     return ['square' => shop_square_ready($sq) && $sq['applicationId'] !== '' ? ['applicationId' => $sq['applicationId'], 'locationId' => $sq['locationId'], 'environment' => $sq['environment'],
             'sdk' => $sq['environment'] === 'production' ? 'https://web.squarecdn.com/v1/square.js' : 'https://sandbox.web.squarecdn.com/v1/square.js', 'afterpay' => $sq['afterpay']] : null,
-        'paypal' => shop_paypal_ready($pp) ? ['clientId' => $pp['clientId'], 'environment' => $pp['environment'], 'currency' => 'CAD', 'payLater' => $pp['payLater']] : null];
+        'paypal' => shop_paypal_ready($pp) ? ['clientId' => $pp['clientId'], 'environment' => $pp['environment'], 'currency' => 'CAD', 'payLater' => $pp['payLater']] : null,
+        'affirm' => shop_stripe_ready() ? ['min' => STRIPE_AFFIRM_MIN, 'max' => STRIPE_AFFIRM_MAX] : null];
 }
 const SHOP_CARD_ERRORS = [
     'CARD_DECLINED' => 'Your card was declined. Try another card or contact your bank.', 'GENERIC_DECLINE' => 'Your card was declined. Try another card or contact your bank.',

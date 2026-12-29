@@ -70,8 +70,8 @@ async function start(sec) {
   if (!document.getElementById('ice-anton')) { const l = document.createElement('link'); l.id = 'ice-anton'; l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=Anton&display=swap'; document.head.append(l); }
   if (document.fonts) await Promise.all([document.fonts.load('800 40px "Plus Jakarta Sans", Manrope, Inter'), document.fonts.load('italic 400 40px Anton')]).catch(() => 0);
   // the full wrap: a flat side artwork (ChatGPT) on both sides, matching roof, hood and rear; the trade design if the picture is missing
-  const art = await new Promise(ok => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = '/satin/img/wrap/van-side-art.webp'; });
-  const cs = art ? artCanvases(art, m.size) : wrapCanvases(d, entry, m.size, 'white', '#f3f4f1', img);
+  const art = await new Promise(ok => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); ok(null); });
+  const cs = livery(m.size);
   for (const k of ['L', 'R', 'T', 'F', 'B']) { const t = new THREE.CanvasTexture(cs[k]); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); U['t' + k].value = t; }
   U.bMin.value.set(...m.min); U.bMax.value.set(...m.max); U.uOn.value = 1;
   scene.children.find(c => c.geometry?.type === 'PlaneGeometry')?.scale.set(m.size.x * 1.6, m.size.z * 1.3, 1);
@@ -84,6 +84,71 @@ async function start(sec) {
 }
 
 // side artwork on both sides (front of the artwork = front of the van), black roof with red stripes, red / black hood and a branded rear
+// Satin Graphic full wrap (Nov 2026): logo red body, a black lower body that rises toward the rear with a white pinstripe,
+// a black slash behind the cab, fine halftone dots fading toward the back, black nose and roof with red racing stripes,
+// and the name on both sides and on the rear doors. Drawn here, so no artwork picture is needed.
+function livery(size) {
+  const RED = '#ED1C24', RED2 = '#B9131A', BLK = '#121316';
+  const W = 2400, H = Math.round(W * size.y * .97 / size.z), mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; };
+  const font = (w, px) => `italic ${w} ${px}px Anton, "Archivo Black", "Arial Black", Impact, sans-serif`;
+  const dots = (x, w, h, x0, x1, y0, y1, col) => { // halftone: dots grow toward x1 / y1
+    x.save(); x.fillStyle = col; const s = h * .028;
+    for (let yy = y0; yy < y1; yy += s) for (let xx = x0 + ((Math.round((yy - y0) / s) % 2) * s / 2); xx < x1; xx += s) {
+      const k = Math.min(1, Math.max(0, (xx - x0) / (x1 - x0))) * Math.min(1, Math.max(0, (yy - y0) / (y1 - y0)) * 1.3 + .2);
+      const r = s * .46 * k; if (r < .6) continue; x.beginPath(); x.arc(xx, yy, r, 0, Math.PI * 2); x.fill(); }
+    x.restore(); };
+  const base = (x) => { // the side seen with the front on the left
+    const g = x.createLinearGradient(0, 0, W, 0); g.addColorStop(0, RED); g.addColorStop(.7, RED); g.addColorStop(1, RED2); x.fillStyle = g; x.fillRect(0, 0, W, H);
+    dots(x, W, H, W * .55, W, H * .05, H * .72, 'rgba(120,8,12,.30)');
+    // black slash behind the cab door, leaning forward
+    x.fillStyle = BLK; x.beginPath(); x.moveTo(W * .335, H); x.lineTo(W * .385, H); x.lineTo(W * .335, 0); x.lineTo(W * .285, 0); x.closePath(); x.fill();
+    x.fillStyle = '#fff'; x.beginPath(); x.moveTo(W * .389, H); x.lineTo(W * .397, H); x.lineTo(W * .347, 0); x.lineTo(W * .339, 0); x.closePath(); x.fill();
+    // black lower body, rising toward the rear, with a white pinstripe and a thin red line inside it
+    const edge = (o) => { x.beginPath(); x.moveTo(0, H * (.80 + o)); x.bezierCurveTo(W * .35, H * (.80 + o), W * .62, H * (.70 + o), W, H * (.56 + o)); };
+    edge(0); x.lineTo(W, H); x.lineTo(0, H); x.closePath(); x.fillStyle = BLK; x.fill();
+    x.lineCap = 'round'; edge(-.012); x.strokeStyle = '#fff'; x.lineWidth = H * .012; x.stroke();
+    edge(.035); x.strokeStyle = RED; x.lineWidth = H * .006; x.stroke();
+    // the nose wraps round to the sides in black
+    const n = x.createLinearGradient(0, 0, W * .1, 0); n.addColorStop(0, BLK); n.addColorStop(.75, BLK); n.addColorStop(1, 'rgba(18,19,22,0)'); x.fillStyle = n; x.fillRect(0, 0, W * .1, H);
+  };
+  const side = frontLeft => {
+    const [c, x] = mk(W, H);
+    x.save(); if (!frontLeft) { x.translate(W, 0); x.scale(-1, 1); } base(x); x.restore();
+    // lettering on the cargo panel: behind the cab door, under the roof line, above the wheels (never on the windows)
+    const cx = (frontLeft ? .645 : .355) * W, zone = W * .5; x.textAlign = 'center'; x.textBaseline = 'middle';
+    const fit = (txt, w, max) => { let px = max; x.font = font(400, px); while (x.measureText(txt).width > w && px > 10) { px -= 2; x.font = font(400, px); } return px; };
+    x.shadowColor = 'rgba(60,0,0,.35)'; x.shadowBlur = H * .012; x.shadowOffsetY = H * .004;
+    fit('SATIN GRAPHIC', zone, H * .21); x.fillStyle = '#fff'; x.fillText('SATIN GRAPHIC', cx, H * .30);
+    const tp = fit('VEHICLE WRAPS · PRINT · SIGNS', zone * .82, H * .07);
+    x.shadowBlur = 0; x.shadowOffsetY = 0;
+    const tw = x.measureText('VEHICLE WRAPS · PRINT · SIGNS').width + tp * 1.2;
+    x.fillStyle = BLK; x.beginPath(); x.roundRect(cx - tw / 2, H * .43 - tp * .72, tw, tp * 1.44, tp * .3); x.fill();
+    x.fillStyle = '#fff'; x.fillText('VEHICLE WRAPS · PRINT · SIGNS', cx, H * .43);
+    x.font = `800 ${Math.round(H * .056)}px Manrope, "Plus Jakarta Sans", Arial, sans-serif`; x.fillStyle = '#fff'; x.fillText('satingraphic.ca  ·  Vaughan', cx, H * .53);
+    return c; };
+  const L = side(true), R = side(false);
+  const stripes = (x, w, h) => { x.fillStyle = RED; x.fillRect(w * .4, 0, w * .06, h); x.fillRect(w * .54, 0, w * .06, h); x.fillStyle = 'rgba(255,255,255,.92)'; x.fillRect(w * .465, 0, w * .008, h); x.fillRect(w * .527, 0, w * .008, h); };
+  const Wd = 1200, Lt = Math.round(Wd * size.z / size.x), [T, t] = mk(Wd, Lt); t.fillStyle = BLK; t.fillRect(0, 0, Wd, Lt); stripes(t, Wd, Lt);
+  const Hf = Math.round(Wd * size.y * .97 / size.x), [F, f] = mk(Wd, Hf); f.fillStyle = BLK; f.fillRect(0, 0, Wd, Hf); stripes(f, Wd, Hf * .7);
+  // rear doors: red, black lower part with a white pinstripe; the name in the black band under the handle, above the bumper
+  const [B, b] = mk(Wd, Hf), y0 = Hf * .575, y1 = Hf * .695;
+  b.fillStyle = RED2; b.fillRect(0, 0, Wd, Hf); dots(b, Wd, Hf, 0, Wd, 0, y0, 'rgba(120,8,12,.25)');
+  b.fillStyle = BLK; b.fillRect(0, y0, Wd, Hf - y0); b.fillStyle = '#fff'; b.fillRect(0, y0 - Hf * .012, Wd, Hf * .008); b.fillStyle = RED; b.fillRect(0, y1 + Hf * .01, Wd, Hf * .006);
+  b.fillStyle = '#fff'; b.textAlign = 'center'; b.textBaseline = 'middle'; let px = Math.round(Hf * .085); b.font = font(400, px);
+  while (b.measureText('SATIN GRAPHIC').width > Wd * .46 && px > 10) { px -= 2; b.font = font(400, px); }
+  b.fillText('SATIN GRAPHIC', Wd / 2, (y0 + y1) / 2 + Hf * .002);
+  // upper doors: the web address and what we do, across both doors
+  b.shadowColor = 'rgba(60,0,0,.35)'; b.shadowBlur = Hf * .01;
+  px = Math.round(Hf * .07); b.font = `800 ${px}px Manrope, "Plus Jakarta Sans", Arial, sans-serif`;
+  while (b.measureText('satingraphic.ca').width > Wd * .5 && px > 10) { px -= 2; b.font = `800 ${px}px Manrope, "Plus Jakarta Sans", Arial, sans-serif`; }
+  b.fillText('satingraphic.ca', Wd / 2, Hf * .3);
+  px = Math.round(Hf * .05); b.font = font(400, px);
+  while (b.measureText('VEHICLE WRAPS · PRINT · SIGNS').width > Wd * .5 && px > 10) { px -= 2; b.font = font(400, px); }
+  b.fillText('VEHICLE WRAPS · PRINT · SIGNS', Wd / 2, Hf * .385); b.shadowBlur = 0;
+  for (const c of [L, R, T, F, B]) pattern(c); // a fine carbon / hex texture on the black parts
+  return { L, R, T, F, B };
+}
+
 function artCanvases(img, size) {
   const W = 2400, H = Math.round(W * size.y * .97 / size.z), mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; };
   // the artwork's left edge is the front of the van; the passenger side gets it mirrored so the swooshes run front to back there too.

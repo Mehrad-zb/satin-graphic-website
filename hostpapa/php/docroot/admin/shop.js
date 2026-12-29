@@ -121,7 +121,7 @@ async function openOrder(id, reload) {
       if (pp[0] && pp[0].bleed) rows.push(['Bleed', `${inch(pp[0].bleed)} in each side → page ${inch(pp[0].trimW + 2 * pp[0].bleed)} × ${inch(pp[0].trimH + 2 * pp[0].bleed)} in`]);
       const sideName = k => String(k || '').replace(/-/g, ' ').replace(/^./, c => c.toUpperCase());
       if (pp.length > 1 && pp.some(p => p.source === 'studio')) rows.push(['Printed sides', pp.map(p => `<b>${esc(sideName(p.label))}</b> ${inch(p.trimW)} × ${inch(p.trimH)} in`).join('<br>')]); // e.g. Front 12 × 16 in, Back 12 × 16 in
-      else if (sp.sides) rows.push(['Printed sides', sp.sides === 2 ? 'Front &amp; back' : sp.sides > 2 ? sp.sides + ' locations' : 'One side']);
+      else if (sp.sides && !(i.choices || []).some(c => /^printed sides$/i.test(c.label || ''))) rows.push(['Printed sides', sp.sides === 2 ? 'Front &amp; back' : sp.sides > 2 ? sp.sides + ' locations' : 'One side']);
       (i.choices || []).filter(c => c.text).forEach(c => rows.push([esc(c.label), esc(c.text)]));
       if (i.designRequested) rows.push(['Design service', '<b>Requested</b>']);
       if (i.templateId) rows.push(['Type', 'Digital template']);
@@ -139,7 +139,7 @@ async function openOrder(id, reload) {
         ${other.length ? `<div class="os-more"><small>Other Design Studio files:</small> ${other.map(x => files[x] ? `<a href="${furl(x)}" download>${esc(files[x].name)}</a> <small>${size(files[x].size)}</small>` : '').join(' · ')}</div>` : ''}</section>`;
     };
     const stageKeys = Object.keys(stages), cur = r.stage || 'new';
-    o.firstChild.innerHTML = `<header class="os-head"><div><small style="color:var(--mut)">Online order · placed ${esc(A().fmtDate(r.createdAt))}</small><h2>${esc(r.reference)}</h2>
+    o.firstChild.innerHTML = `<header class="os-head"><meta charset="utf-8"><div><small style="color:var(--mut)">Online order · placed ${esc(A().fmtDate(r.createdAt))}</small><h2>${esc(r.reference)}</h2>
         <div class="os-pills"><span class="pill stage-${esc(cur)}">${esc(stages[cur] || cur)}</span><span class="pill pay-${esc(pay.toLowerCase())}">${esc(pay)}</span></div></div>
         <div class="os-head-r"><button class="btn ghost sm" data-print>Print sheet</button><button class="x" data-close aria-label="Close">×</button></div></header>
       <div class="os-grid">
@@ -183,6 +183,7 @@ async function openOrder(id, reload) {
       if (st.value === 'paid' && r.status === 'awaiting_payment' && !confirm('Mark this order as paid? The customer will get a payment confirmation email.')) { st.value = r.status; return; }
       try { const x = await A().api('/shop/orders/update', { id: r.id, status: st.value }); A().toast('Payment status updated'); draw({ ...d, order: x.order }); reload(); } catch (e) { A().toast(e.message); st.value = r.status; }
     };
+    (window.SatinPhoneSms ? Promise.resolve() : new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = '/admin/phone-sms.js?v=1'; sc.onload = ok; sc.onerror = no; document.head.append(sc); })).then(() => window.SatinPhoneSms.mount(o.firstChild, r.phone, r.name)).catch(() => {}); // Text messages card (phone-sms.js)
     const sn = $('[data-save-notes]', o); if (sn) sn.onclick = async () => { try { await A().api('/shop/orders/update', { id: r.id, adminNotes: $('[data-notes]', o).value }); A().toast('Notes saved'); } catch (e) { A().toast(e.message); } };
     $$('[data-link]', o).forEach(b => b.onclick = async () => {
       const k = b.dataset.link; b.disabled = true;
@@ -229,8 +230,8 @@ async function viewPayments() {
       <li>اینجا ذخیره کنید و <b>Test connection</b> را بزنید. اول با Sandbox تست کنید، بعد به Production بروید.</li></ol>
       <p>توکن دسترسی فقط در دیتابیس سرور ذخیره می‌شود و دیگر نمایش داده نمی‌شود (فقط ۴ رقم آخر).</p></div>
       <p class="hint">Without Square or PayPal, checkout still works: orders are saved as “Awaiting payment”, you get an email, and you can send a payment link from Online orders.</p></div></div>
-    ${paypalHTML(all.paypal)}`;
-  bindPaypal(c, all.paypal);
+    ${paypalHTML(all.paypal)}${stripeHTML(all.stripe || {})}`;
+  bindPaypal(c, all.paypal); if (all.stripe) bindStripe(c, all.stripe);
   $$('.shop-prov', c).forEach(a => a.onclick = e => { e.preventDefault(); $(a.getAttribute('href'), c).scrollIntoView({ behavior: 'smooth' }); });
   const f = $('[data-f]', c); f.environment.value = d.environment;
   $('[data-copy]', c).onclick = () => { navigator.clipboard.writeText($('[data-hook]', c).value); A().toast('Webhook URL copied'); };
@@ -247,6 +248,47 @@ async function viewPayments() {
     b.disabled = false; };
 }
 
+function stripeHTML(s) {
+  const pill = s.ready ? `<span class="pill confirmed">Connected${s.mode === 'test' ? ' · test mode' : ''}</span>` : '<span class="pill">Not connected</span>';
+  return `<div class="grid g2 shop-pay" id="st-section" style="margin-top:18px"><div class="card"><h2>Stripe — Affirm (pay monthly) ${pill}</h2><div data-st-msg></div>
+    <form data-st>
+      <label class="field"><span>Publishable key</span><input name="publishableKey" value="${esc(s.publishableKey || '')}" placeholder="pk_live_…" autocomplete="off"></label>
+      <label class="field"><span>Secret key ${s.secretSet ? `<small class="pill">${esc(s.secretHint)}</small>` : ''}</span><input name="secretKey" type="password" autocomplete="new-password" placeholder="${s.secretSet ? 'Saved — leave empty to keep it' : 'sk_live_…'}"><div class="hint">Write-only: after saving, only the last 4 characters are shown. It is never sent back to the browser.</div></label>
+      <label class="field"><span>Webhook signing secret ${s.webhookSecretSet ? `<small class="pill">${esc(s.webhookSecretHint)}</small>` : ''}</span><input name="webhookSecret" type="password" autocomplete="new-password" placeholder="${s.webhookSecretSet ? 'Saved — leave empty to keep it' : 'whsec_…'}"></label>
+      <label class="field"><span>Webhook URL — paste this in Stripe</span><div class="copy"><input class="input" readonly value="${esc(s.webhookUrl || '')}" data-st-hook><button class="btn ghost sm" type="button" data-st-copy>Copy</button></div>
+        <div class="hint">Events: <b>checkout.session.completed</b>, <b>checkout.session.async_payment_succeeded</b> and <b>charge.refunded</b>.</div></label>
+      <label class="field"><span><input type="checkbox" name="enabled" ${s.enabled !== false ? 'checked' : ''} style="width:auto"> Use Stripe</span></label>
+      <label class="field"><span><input type="checkbox" name="affirm" ${s.affirm !== false ? 'checked' : ''} style="width:auto"> Offer Affirm (monthly payments) at checkout and on invoices</span><div class="hint">Shown only for amounts from $50 to $30,000 CAD. Affirm decides who is approved and you are paid the full amount by Stripe. Affirm on Stripe is for consumer purchases — not business-to-business.</div></label>
+      <div class="shop-acts"><button class="btn" type="submit">Save</button><button class="btn ghost" type="button" data-st-test ${s.secretSet ? '' : 'disabled'}>Test connection</button>${s.secretSet ? '<button class="btn danger sm" type="button" data-st-clear>Remove keys</button>' : ''}</div>
+      <div data-st-out></div>${s.updatedAt ? `<p class="hint">Last saved ${esc(A().fmtDate(s.updatedAt))} by ${esc(s.updatedBy || '—')}</p>` : ''}
+    </form></div>
+    <div class="card shop-help"><h2>Stripe setup / راه‌اندازی Stripe</h2>
+      <ol><li>Sign in at <a href="https://dashboard.stripe.com" target="_blank" rel="noopener">dashboard.stripe.com</a> (Live mode, not Test).</li>
+      <li><b>Settings → Payment methods</b>: turn on <b>Affirm</b>.</li>
+      <li><b>Developers → API keys</b>: copy the <b>Publishable key</b> and reveal and copy the <b>Secret key</b>.</li>
+      <li><b>Developers → Webhooks → Add endpoint</b>: paste the webhook URL shown here, select the three events above, save, then reveal and copy the <b>Signing secret</b>.</li>
+      <li>Save here and press <b>Test connection</b>.</li></ol>
+      <div dir="rtl" lang="fa" class="shop-fa"><ol><li>در <a href="https://dashboard.stripe.com" target="_blank" rel="noopener">dashboard.stripe.com</a> وارد شوید (حالت Live، نه Test).</li>
+      <li>در <b>Settings ← Payment methods</b> گزینهٔ <b>Affirm</b> را روشن کنید.</li>
+      <li>در <b>Developers ← API keys</b> کلید <b>Publishable key</b> را کپی کنید و <b>Secret key</b> را با Reveal نمایش داده و کپی کنید.</li>
+      <li>در <b>Developers ← Webhooks ← Add endpoint</b> آدرس Webhook همین صفحه را وارد کنید، سه رویداد بالا را انتخاب و ذخیره کنید، سپس <b>Signing secret</b> را کپی کنید.</li>
+      <li>اینجا ذخیره کنید و <b>Test connection</b> را بزنید.</li></ol>
+      <p>کلید محرمانه فقط روی سرور ذخیره می‌شود و دیگر نمایش داده نمی‌شود (فقط ۴ رقم آخر).</p></div></div></div>`;
+}
+function bindStripe(c, s) {
+  const f = $('[data-st]', c); if (!f) return;
+  const msg = (t, ok) => { $('[data-st-msg]', c).innerHTML = `<div class="${ok ? 'okmsg' : 'err'}">${esc(t)}</div>`; };
+  $('[data-st-copy]', c).onclick = () => { navigator.clipboard.writeText($('[data-st-hook]', c).value); A().toast('Webhook URL copied'); };
+  f.onsubmit = async e => { e.preventDefault();
+    try { await A().api('/shop/payments/stripe', { publishableKey: f.publishableKey.value.trim(), secretKey: f.secretKey.value.trim(), webhookSecret: f.webhookSecret.value.trim(), enabled: f.enabled.checked, affirm: f.affirm.checked }); A().toast('Stripe settings saved'); viewPayments(); }
+    catch (er) { msg(er.message); } };
+  const cl = $('[data-st-clear]', c); if (cl) cl.onclick = () => A().confirmBox('Remove the Stripe keys?', 'Affirm stops being offered until you enter them again.', async () => { try { await A().api('/shop/payments/stripe', { clear: true }); viewPayments(); } catch (er) { msg(er.message); } });
+  $('[data-st-test]', c).onclick = async ev => { const b = ev.target; b.disabled = true; const out = $('[data-st-out]', c); out.innerHTML = '<p class="hint">Contacting Stripe…</p>';
+    try { const r = await A().api('/shop/payments/stripe/test', {});
+      out.innerHTML = r.ok ? `<div class="okmsg">Connected to Stripe (${esc(r.mode)}) ✓ ${esc(r.name || '')} ${esc(r.country || '')}<br>Payments: ${r.charges ? 'enabled ✓' : '<b>not enabled yet</b> — finish the account details in Stripe'} · Payouts: ${r.payouts ? 'enabled ✓' : '<b>not enabled yet</b>'}<br>Affirm: ${r.affirm === 'active' ? 'active ✓' : '<b>' + esc(r.affirm) + '</b> — turn on Affirm in Stripe → Settings → Payment methods'}${r.webhookSecretSet ? '' : '<br><b>Add the webhook signing secret too.</b>'}</div>` : `<div class="err">${esc(r.error)}</div>`; }
+    catch (er) { out.innerHTML = `<div class="err">${esc(er.message)}</div>`; }
+    b.disabled = false; };
+}
 function paypalHTML(p) {
   return `<div class="grid g2 shop-pay" id="pp-section" style="margin-top:18px"><div class="card"><h2>PayPal ${p.ready ? '<span class="pill confirmed">Connected</span>' : '<span class="pill">Not connected</span>'}</h2><div data-pp-msg></div>
     <form data-pp>
@@ -361,17 +403,23 @@ function editTemplate(t, cats) {
     <label class="field"><span>Body / configuration</span><input name="body" maxlength="120" value="${esc(x.body)}" placeholder="High roof, extended"></label>
     <div class="hint" style="margin:-8px 0 14px">Make and model must match the names in the website’s vehicle list (e.g. “Ford”, “Transit”) so customers can find it.</div>
     <label class="field"><span>Description</span><textarea name="description" rows="3" maxlength="2000">${esc(x.description)}</textarea></label>
-    <label class="field"><span>Vector file (PDF, AI, EPS or SVG · up to 50 MB)</span><input type="file" data-up="template" accept=".pdf,.ai,.eps,.svg,application/pdf,image/svg+xml,application/postscript"><div class="hint" data-fname>${x.file ? 'Current: ' + esc(x.file.name) + ' · ' + size(x.file.size) : 'No file yet'}</div></label>
-    <label class="field"><span>Preview image (PNG, JPG or WebP · up to 5 MB)</span><input type="file" data-up="preview" accept="image/png,image/jpeg,image/webp"><div class="hint" data-pname>${x.preview ? `<img src="${esc(x.preview.url)}" alt="" style="max-height:80px">` : 'No preview yet'}</div></label>
+    <div class="tpl-up"><div class="tpl-up-h"><b>1 · Preview image</b><span>shown on the website</span></div>
+      <label class="field"><span>PNG, JPG or WebP · up to 5 MB</span><input type="file" data-up="preview" accept="image/png,image/jpeg,image/webp"></label>
+      <div class="hint">On upload the picture is made smaller, lower quality and covered with a <b>satingraphic.ca</b> watermark, so customers can see it but not use it. The original picture is not kept.</div>
+      <div class="hint" data-pname>${x.preview ? `<img src="${esc(x.preview.url)}" alt="Preview" class="tpl-prev">` : 'No preview yet'}</div></div>
+    <div class="tpl-up"><div class="tpl-up-h"><b>2 · Original files (ZIP)</b><span>sent to the customer after payment</span></div>
+      <label class="field"><span>One .zip with all the files (AI, PDF, EPS, SVG…) · up to 50 MB</span><input type="file" data-up="template" accept=".zip,application/zip,application/x-zip-compressed"></label>
+      <div class="hint" data-fname>${x.file ? 'Current: ' + esc(x.file.name) + ' · ' + size(x.file.size) : 'No file yet'}</div></div>
     <label class="field"><span><input type="checkbox" name="published" ${x.published ? 'checked' : ''} style="width:auto"> Published (shown and for sale on the website)</span><div class="hint">Only publish files you have the right to resell.</div></label>
     <div class="shop-acts"><button class="btn" type="submit">Save template</button>${t ? '<button class="btn danger sm" type="button" data-del>Delete</button>' : ''}${t && t.published ? `<a class="btn ghost sm" href="${esc(t.url)}" target="_blank" rel="noopener">View product page</a>` : ''}</div></form>`);
   const f = $('[data-f]', o), msg = m => { $('[data-msg]', o).innerHTML = m ? `<div class="err">${esc(m)}</div>` : ''; };
   $$('[data-up]', o).forEach(inp => inp.onchange = async () => {
     const file = inp.files[0]; if (!file) return; const kind = inp.dataset.up, label = $(kind === 'preview' ? '[data-pname]' : '[data-fname]', o);
     if (file.size > (kind === 'preview' ? 5e6 : 50 * 1048576)) { msg('This file is too large.'); inp.value = ''; return; }
+    if (kind !== 'preview' && !/\.zip$/i.test(file.name)) { msg('Put all the template files in one ZIP file (right-click the folder → Compress / Send to → Compressed folder) and upload the .zip.'); inp.value = ''; return; }
     label.textContent = 'Uploading ' + file.name + '…'; f.querySelector('[type=submit]').disabled = true; msg('');
     try { const r = await upload('/shop/templates/upload', file, { kind: kind === 'preview' ? 'preview' : 'file' });
-      if (kind === 'preview') { previewId = r.file.id; label.innerHTML = `<img src="/api/admin/shop/templates/file?id=${esc(r.file.id)}&inline=1" alt="" style="max-height:80px">`; }
+      if (kind === 'preview') { previewId = r.file.id; label.innerHTML = `<img src="/api/admin/shop/templates/file?id=${esc(r.file.id)}&inline=1" alt="Watermarked preview" class="tpl-prev"><br>Watermarked preview · ${esc(r.file.name)} · ${size(r.file.size)}`; }
       else { fileId = r.file.id; label.textContent = 'Uploaded: ' + r.file.name + ' · ' + size(r.file.size); }
     } catch (e) { msg(e.message); label.textContent = 'Upload failed'; inp.value = ''; }
     f.querySelector('[type=submit]').disabled = false;

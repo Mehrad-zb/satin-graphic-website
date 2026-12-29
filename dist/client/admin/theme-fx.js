@@ -4,17 +4,19 @@
   'use strict';
   const KEY = 'satin-admin-theme';
   const THEMES = [
+    ['forest', 'Forest', 'Same as the website: forest green & cream'],
     ['classic', 'Classic', 'Light grey, clean'],
     ['glass', 'Glass', 'Frosted panels on a sunny blur'],
     ['lav', 'Lavender', 'Light canvas, black icon rail'],
     ['river', 'River', 'Calm grey canvas, teal actions, soft tiles'],
   ];
   const root = document.documentElement;
+
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const get = () => { try { return localStorage.getItem(KEY) || 'river'; } catch { return 'river'; } }; // River is the default look
+  const get = () => { try { return localStorage.getItem(KEY + '-v2') || 'forest'; } catch { return 'forest'; } }; // River is the default look
   const apply = t => { THEMES.forEach(([k]) => root.classList.toggle('th-' + k, k === t && k !== 'classic')); };
   const set = t => {
-    try { localStorage.setItem(KEY, t); } catch {}
+    try { localStorage.setItem(KEY + '-v2', t); } catch {}
     root.classList.add('fx-switch'); apply(t); clearTimeout(set._t); set._t = setTimeout(() => root.classList.remove('fx-switch'), 600);
     document.querySelectorAll('.fx-pop button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
   };

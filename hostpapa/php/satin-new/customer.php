@@ -46,6 +46,12 @@ function cust_db(): PDO {
     $pdo->exec("CREATE TABLE IF NOT EXISTS customer_carts (customer_id $k PRIMARY KEY, data $t NOT NULL, revision INTEGER NOT NULL, updated_at $s NOT NULL)$cs");
     $pdo->exec("CREATE TABLE IF NOT EXISTS customer_cart_copies (customer_id $k NOT NULL, kind VARCHAR(16) NOT NULL, src_id $k NOT NULL, session_id $k NOT NULL, dst_id $k NOT NULL, created_at $s NOT NULL, PRIMARY KEY (customer_id, kind, src_id, session_id))$cs");
     try { $pdo->exec("CREATE INDEX idx_cart_copy_dst ON customer_cart_copies (customer_id, dst_id)"); } catch (Throwable $x) { }
+    // Reseller (trade) accounts, Dec 2026: '' = regular customer, 'pending' = applied, 'approved', 'rejected'. reseller_info = the application (JSON).
+    try { $pdo->exec("ALTER TABLE customer_accounts ADD COLUMN reseller $s NOT NULL DEFAULT ''"); } catch (Throwable $x) { }
+    try { $pdo->exec("ALTER TABLE customer_accounts ADD COLUMN reseller_info $t"); } catch (Throwable $x) { }
+    try { $pdo->exec("ALTER TABLE customer_accounts ADD COLUMN reseller_at $s NOT NULL DEFAULT ''"); } catch (Throwable $x) { }
+    // New accounts wait for a look in Admin → Website members ('new' → 'customer' or 'reseller'). Accounts made before Dec 2026 count as checked.
+    try { $pdo->exec("ALTER TABLE customer_accounts ADD COLUMN review_state $s NOT NULL DEFAULT 'checked'"); } catch (Throwable $x) { }
     return $pdo;
 }
 
@@ -69,8 +75,20 @@ function cust_throttle(string $key, int $max, int $window, string $msg = 'Too ma
     note_attempt('cust:' . $key);
 }
 function cust_ip(): string { return substr((string)($_SERVER['REMOTE_ADDR'] ?? ''), 0, 64); }
+/** Emails go out after the answer is sent to the browser (SMTP takes a few seconds), so sign-up, apply and approve feel instant. */
 function cust_mail(string $to, string $subject, string $body): bool {
-    return send_mail($to, $subject, $body . "\n\nSatin Graphic · 50 Viceroy Rd, Unit 22–23, Vaughan, ON · (905) 695-9147 · info@satingraphic.ca");
+    $GLOBALS['cust_mail_q'][] = [$to, $subject, $body . "\n\nSatin Graphic · 50 Viceroy Rd, Unit 22–23, Vaughan, ON · (905) 695-9147 · info@satingraphic.ca"];
+    static $reg = false;
+    if (!$reg) {
+        $reg = true;
+        register_shutdown_function(function () {
+            if (function_exists('fastcgi_finish_request')) @fastcgi_finish_request(); elseif (function_exists('litespeed_finish_request')) @litespeed_finish_request();
+            @set_time_limit(60);
+            foreach ($GLOBALS['cust_mail_q'] ?? [] as [$t, $sub, $b]) { try { send_mail($t, $sub, $b); } catch (Throwable $e) { error_log('satin customer mail: ' . $e->getMessage()); } }
+            $GLOBALS['cust_mail_q'] = [];
+        });
+    }
+    return true;
 }
 function cust_redirect(string $to): void { header('Cache-Control: no-store'); header('Location: ' . $to, true, 302); exit; }
 /** Only same-site page paths under /satin/ are accepted as a post-login destination. */
@@ -86,12 +104,91 @@ function cust_by(string $col, string $v): ?array {
     $q = cust_db()->prepare("SELECT * FROM customer_accounts WHERE $col = ?"); $q->execute([$v]);
     return $q->fetch() ?: null;
 }
+/* ---------------- reseller (trade) accounts ---------------- */
+const CUST_RESELLER_PCT = 10; // reseller price = regular price − 10 % (site_settings 'reseller.pct' can change it)
+const CUST_RESELLER_TYPES = ['installer', 'sign-shop', 'print-shop', 'dealer', 'designer', 'other'];
+function cust_reseller_pct(): int {
+    static $p = null; if ($p !== null) return $p;
+    try { $q = adb()->prepare('SELECT v FROM site_settings WHERE k = ?'); $q->execute(['reseller.pct']); $r = $q->fetch(); $v = $r ? json_decode($r['v'], true) : null; } catch (Throwable $e) { $v = null; }
+    return $p = (is_numeric($v) && $v >= 0 && $v <= 50) ? (int)$v : CUST_RESELLER_PCT;
+}
+/** Reseller discounts set in Admin (site_settings 'reseller.rules'): a default %, and optional % per category or per product.
+ *  A reseller can also have their own % (reseller_info.pct). For one cart line: base = product % ?? category % ?? default %,
+ *  and a reseller's own % wins when it is higher (a special deal for that reseller). */
+function cust_reseller_rules(): array {
+    static $r = null; if ($r !== null) return $r;
+    try { $q = adb()->prepare('SELECT v FROM site_settings WHERE k = ?'); $q->execute(['reseller.rules']); $row = $q->fetch(); $v = $row ? json_decode($row['v'], true) : null; } catch (Throwable $e) { $v = null; }
+    $v = is_array($v) ? $v : [];
+    $clean = function ($m) { $o = []; foreach ((array)$m as $k => $p) if (is_string($k) && is_numeric($p) && $p >= 0 && $p <= 60) $o[$k] = round((float)$p, 2); return $o; };
+    return $r = ['default' => (is_numeric($v['default'] ?? null) && $v['default'] >= 0 && $v['default'] <= 60) ? round((float)$v['default'], 2) : (float)cust_reseller_pct(),
+        'categories' => $clean($v['categories'] ?? []), 'products' => $clean($v['products'] ?? [])];
+}
+function cust_reseller_own_pct(array $c): ?float { $i = json_decode((string)($c['reseller_info'] ?? ''), true) ?: []; return is_numeric($i['pct'] ?? null) ? (float)$i['pct'] : null; }
+/** The reseller % for one product (by id / category) for this account. */
+function cust_line_pct(array $c, string $productId, string $category, string $path = ''): float {
+    $r = cust_reseller_rules();
+    // trade-shop products (wrap prints, materials, ready designs, templates, design services) are already reseller prices:
+    // no extra discount on them, unless Admin sets a % for that product or category
+    if (preg_match('#/shop/(?:vehicle-wrap-designs|vehicle-templates|vehicle-wrap-prints|materials-tools|design-services)(?:/|$)#', $path)) return (float)($r['products'][$productId] ?? ($r['categories'][$category] ?? 0));
+    $base = $r['products'][$productId] ?? ($r['categories'][$category] ?? $r['default']);
+    $own = cust_reseller_own_pct($c);
+    return $own !== null ? max($base, $own) : $base;
+}
+/** Approved reseller signed in right now (or the given account)? */
+function cust_is_reseller(?array $c = null): bool {
+    if ($c === null) { try { $c = cust_current(); } catch (Throwable $e) { return false; } }
+    return $c !== null && ($c['reseller'] ?? '') === 'approved';
+}
+/** Personal mailbox providers: a reseller must use a company email, or give a business website we can check. */
+function cust_free_email(string $email): bool {
+    $d = strtolower((string)substr(strrchr($email, '@') ?: '', 1));
+    return $d === '' || (bool)preg_match('/^(gmail|googlemail|yahoo|ymail|rocketmail|hotmail|outlook|live|msn|icloud|me|mac|aol|proton|protonmail|pm|gmx|mail|email|yandex|zoho|tutanota|hushmail|inbox|rogers|bell|sympatico|shaw|telus|cogeco|videotron|eastlink|qq|163|126|sina|foxmail)\./', $d);
+}
+function cust_site_host(string $url): string { $h = strtolower((string)parse_url($url, PHP_URL_HOST)); return preg_replace('/^www\./', '', $h); }
+function cust_reseller_clean(array $v, string $email = '', string $phone = ''): array {
+    $type = (string)($v['businessType'] ?? '');
+    $site = text($v['businessWebsite'] ?? '', 200);
+    if ($site !== '' && !preg_match('#^https?://#i', $site)) $site = 'https://' . $site;
+    $ph = text($v['businessPhone'] ?? $phone, 40);
+    $dom = strtolower((string)substr(strrchr($email, '@') ?: '', 1)); $host = $site !== '' ? cust_site_host($site) : '';
+    return ['company' => text($v['company'] ?? '', 160), 'businessNumber' => text($v['businessNumber'] ?? '', 40), 'website' => $site, 'phone' => $ph,
+        'type' => in_array($type, CUST_RESELLER_TYPES, true) ? $type : 'other', 'note' => text($v['businessNote'] ?? '', 600), 'appliedAt' => now_iso(),
+        'email' => $email, 'emailDomain' => $dom, 'freeEmail' => $email !== '' && cust_free_email($email),
+        'domainMatch' => $dom !== '' && $host !== '' && ($host === $dom || str_ends_with($host, '.' . $dom) || str_ends_with($dom, '.' . $host))];
+}
+/** What a reseller application must have, so we can call and check the business: name, phone, and a company email or a website. */
+function cust_reseller_check(array $info): void {
+    if ($info['company'] === '') throw new CustError('Enter your business name.');
+    if (strlen(preg_replace('/\D/', '', $info['phone'])) < 10) throw new CustError('Enter a business phone number we can call to confirm your account.');
+    if ($info['freeEmail'] && $info['website'] === '') throw new CustError('Use your company email address, or add your business website so we can verify your company.');
+    if ($info['website'] !== '' && !preg_match('/^[a-z0-9-]+(\.[a-z0-9-]+)+$/', cust_site_host($info['website']))) throw new CustError('The website address does not look right.');
+}
+/** A new website account (or reseller application): mark it for review and tell the team (admin bell + phone push). */
+function cust_new_member(string $id, string $why = 'account'): void {
+    try {
+        cust_db()->prepare("UPDATE customer_accounts SET review_state = 'new' WHERE id = ?")->execute([$id]);
+        $c = cust_by('id', $id); if (!$c) return;
+        require_once __DIR__ . '/push.php';
+        push_event('members', $why === 'reseller' ? '🏷️ Reseller application: ' . ((json_decode((string)($c['reseller_info'] ?? ''), true) ?: [])['company'] ?? $c['name']) : '👤 New website account',
+            $c['name'] . ' · ' . $c['email'] . ($c['phone'] !== '' ? ' · ' . $c['phone'] : ''), '/admin/#/web-members?f=new', 'member-' . $id);
+    } catch (Throwable $e) { error_log('satin new member: ' . $e->getMessage()); }
+}
+function cust_reseller_apply(array $c, array $info): void {
+    cust_reseller_check($info);
+    cust_db()->prepare("UPDATE customer_accounts SET reseller = 'pending', reseller_info = ?, reseller_at = ?, company = CASE WHEN company = '' THEN ? ELSE company END, updated_at = ? WHERE id = ?")
+        ->execute([json_encode($info, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), now_iso(), $info['company'], now_iso(), $c['id']]);
+    cust_new_member($c['id'], 'reseller');
+    $to = (string)cfg('notify_email', '');
+    if ($to !== '') cust_mail($to, 'New reseller application: ' . $info['company'], "A customer applied for a reseller (trade) account.\n\nName: {$c['name']}\nEmail: {$c['email']}\nPhone: {$c['phone']}\nBusiness: {$info['company']}\nBusiness phone: {$info['phone']}\nEmail type: " . ($info['freeEmail'] ? 'personal (gmail etc.) - check the website' : 'company domain ' . $info['emailDomain']) . "\nType: {$info['type']}\nBusiness number / HST: {$info['businessNumber']}\nWebsite: {$info['website']}\nNote: {$info['note']}\n\nApprove or decline it in Admin → Customers.");
+}
 function cust_public(array $c): array {
     $a = json_decode((string)($c['address'] ?? ''), true);
     return ['id' => $c['id'], 'email' => $c['email'], 'name' => $c['name'], 'phone' => $c['phone'], 'company' => $c['company'],
         'address' => is_array($a) ? $a : (object)[], 'emailVerified' => (bool)(int)$c['email_verified'],
         'methods' => ['password' => $c['pass_hash'] !== '', 'google' => (string)($c['google_sub'] ?? '') !== '', 'facebook' => (string)($c['facebook_id'] ?? '') !== ''],
-        'createdAt' => $c['created_at']];
+        'createdAt' => $c['created_at'],
+        'reseller' => ['status' => (string)($c['reseller'] ?? ''), 'pct' => ($c['reseller'] ?? '') === 'approved' ? (cust_reseller_own_pct($c) ?? cust_reseller_rules()['default']) : 0,
+            'company' => (string)((json_decode((string)($c['reseller_info'] ?? ''), true) ?: [])['company'] ?? '')]];
 }
 function cust_start_session(array $c, string $method): array {
     $pdo = cust_db();
@@ -163,7 +260,7 @@ function cust_send_verify(array $c, string $return = '/satin/account/', bool $bi
     if ($bindBrowser) { $bind = token(); cust_cookie(CUST_SIGNUP_COOKIE, $bind, time() + CUST_VERIFY_HOURS * 3600, true, '/api/customer/'); }
     $t = cust_new_token($c['id'], 'verify', CUST_VERIFY_HOURS, $bind);
     $link = cust_base() . '/api/customer/verify?token=' . $t . ($return !== '/satin/account/' ? '&return=' . rawurlencode($return) : '');
-    cust_mail($c['email'], 'Confirm your Satin Graphic account', "Hello {$c['name']},\n\nPlease confirm your email address to activate your Satin Graphic account:\n\n$link\n\nThe link works once and expires in " . CUST_VERIFY_HOURS . " hours.\n\nIf you did not create an account, ignore this email.");
+    cust_mail($c['email'], 'Confirm your Satin Graphic account', "Hello {$c['name']},\n\nPlease confirm your email address to activate your Satin Graphic account.\n\nConfirm my email: $link\n\nThe button works once and expires in " . CUST_VERIFY_HOURS . " hours.\n\nIf you did not create an account, ignore this email.");
 }
 function cust_valid_name($v): string { $n = text($v, 120); return mb_strlen($n) >= 2 ? $n : ''; }
 function cust_clean_address($a): array {
@@ -337,6 +434,7 @@ function cust_oauth_account(string $provider, string $pid, string $email, bool $
     $id = uuid(); $now = now_iso();
     $pdo->prepare("INSERT INTO customer_accounts (id,email,name,phone,company,address,pass_hash,email_verified,$col,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)")
         ->execute([$id, $email, $name !== '' ? $name : explode('@', $email)[0], '', '', null, '', 1, $pid, 'active', $now, $now]);
+    cust_new_member($id);
     return cust_by('id', $id);
 }
 
@@ -705,18 +803,20 @@ function customer_route_inner(string $r, string $method): void {
         if ($name === '' || $email === '') json_out(['error' => 'Enter your name and a valid email address.'], 400);
         if ($err = valid_password($pass)) json_out(['error' => $err], 400);
         if (($v['terms'] ?? null) !== true) json_out(['error' => 'Accept the Terms and Privacy Policy to continue.'], 400);
+        if (($v['reseller'] ?? null) === true) { try { cust_reseller_check(cust_reseller_clean($v, $email, text($v['phone'] ?? '', 40))); } catch (CustError $e) { json_out(['error' => $e->getMessage()], 400); } }
         cust_throttle('signup:' . cust_ip(), 10, 3600, 'Too many sign-ups from this network. Please try again later.');
         cust_throttle('signupmail:' . $email, 3, 3600, 'We already sent a link to this address. Check your inbox and spam folder.');
         $return = cust_return_path($v['return'] ?? '');
         $c = cust_by('email', $email);
         if ($c && ((int)$c['email_verified'] || $c['google_sub'] || $c['facebook_id'])) {
             // Never reveal that the address is registered: tell the owner by e-mail instead.
-            cust_mail($email, 'Your Satin Graphic account', "Hello {$c['name']},\n\nSomeone (hopefully you) tried to create a Satin Graphic account with this email address, but you already have one.\n\nSign in: " . cust_base() . "/satin/login/\nForgot your password? " . cust_base() . "/satin/login/?forgot=1\n\nIf this wasn't you, you can ignore this email.");
+            cust_mail($email, 'Your Satin Graphic account', "Hello {$c['name']},\n\nSomeone (hopefully you) tried to create a Satin Graphic account with this email address, but you already have one.\n\nSign in: " . cust_base() . "/satin/login/\nReset password: " . cust_base() . "/satin/login/?forgot=1\n\nIf this wasn't you, you can ignore this email.");
         } else {
             $hash = password_hash($pass, PASSWORD_DEFAULT); $now = now_iso();
             $phone = text($v['phone'] ?? '', 40);
             if ($c) $pdo->prepare('UPDATE customer_accounts SET name = ?, phone = ?, pass_hash = ?, updated_at = ? WHERE id = ?')->execute([$name, $phone, $hash, $now, $c['id']]); // still unverified: last sign-up wins
-            else { $id = uuid(); $pdo->prepare('INSERT INTO customer_accounts (id,email,name,phone,company,address,pass_hash,email_verified,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)')->execute([$id, $email, $name, $phone, '', null, $hash, 0, 'active', $now, $now]); }
+            else { $id = uuid(); $pdo->prepare('INSERT INTO customer_accounts (id,email,name,phone,company,address,pass_hash,email_verified,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)')->execute([$id, $email, $name, $phone, '', null, $hash, 0, 'active', $now, $now]); if (($v['reseller'] ?? null) !== true) cust_new_member($id); }
+            if (($v['reseller'] ?? null) === true) { try { cust_reseller_apply(cust_by('email', $email), cust_reseller_clean($v, $email, $phone)); } catch (CustError $e) { json_out(['error' => $e->getMessage()], 400); } }
             cust_send_verify(cust_by('email', $email), $return, true);
         }
         json_out(['ok' => true, 'message' => "Check your inbox: we sent a confirmation link to $email. Open it to activate your account."]);
@@ -800,7 +900,7 @@ function customer_route_inner(string $r, string $method): void {
             $c = cust_by('email', $email);
             if ($c && $c['status'] === 'active') {
                 $t = cust_new_token($c['id'], 'reset', CUST_RESET_HOURS);
-                cust_mail($email, 'Reset your Satin Graphic password', "Hello {$c['name']},\n\nUse this link within 1 hour to choose a new password:\n\n" . cust_base() . "/satin/login/?reset=$t\n\nThe link works once. If you did not ask for this, ignore this email — your password stays the same.");
+                cust_mail($email, 'Reset your Satin Graphic password', "Hello {$c['name']},\n\nUse this button within 1 hour to choose a new password.\n\nChoose a new password: " . cust_base() . "/satin/login/?reset=$t\n\nThe button works once. If you did not ask for this, ignore this email — your password stays the same.");
             }
         }
         json_out(['ok' => true, 'message' => 'If an account exists for that address, we emailed a link to reset the password. It expires in 1 hour.']);
@@ -828,6 +928,25 @@ function customer_route_inner(string $r, string $method): void {
 
     // ---------- signed-in customer ----------
     $c = cust_require();
+    if ($r === '/reseller/price' && $method === 'GET') { // the reseller % on this product page (used for the "Reseller price" line)
+        if (($c['reseller'] ?? '') !== 'approved') json_out(['pct' => 0]);
+        $path = '/' . trim(preg_replace('#^/satin/(?:fa|fr|es)(?=/)#', '/satin', (string)parse_url((string)($_GET['path'] ?? ''), PHP_URL_PATH)), '/');
+        $pid = ''; $cat = '';
+        try {
+            if (!function_exists('calculate')) require_once __DIR__ . '/formula.php';
+            if (!function_exists('cat_products')) require_once __DIR__ . '/catalog.php';
+            $cats = cat_categories();
+            foreach (cat_products() as $id => $p) if ('/' . trim((string)($p['path'] ?? ''), '/') === $path) { $pid = (string)$id; $cat = cat_category_of($p, $cats); break; }
+        } catch (Throwable $e) { }
+        json_out(['pct' => cust_line_pct($c, $pid, $cat, $path . '/'), 'product' => $pid]);
+    }
+    if ($r === '/reseller/apply' && $method === 'POST') {
+        if (($c['reseller'] ?? '') === 'approved') json_out(['ok' => true, 'customer' => cust_public($c)]);
+        cust_throttle('reseller:' . $c['id'], 5, 3600);
+        try { $rv = body_json(4000); $ri = cust_reseller_clean($rv, (string)$c['email'], (string)$c['phone']); cust_reseller_apply($c, $ri);
+            if ($c['phone'] === '' && $ri['phone'] !== '') $pdo->prepare('UPDATE customer_accounts SET phone = ? WHERE id = ?')->execute([$ri['phone'], $c['id']]); } catch (CustError $e) { json_out(['error' => $e->getMessage()], 400); }
+        json_out(['ok' => true, 'customer' => cust_public(cust_by('id', $c['id']))]);
+    }
 
     // ---------- cart shared across devices (cart-sync.mjs). PUT (or POST, for hosts that block PUT) needs X-CSRF-Token. ----------
     if ($r === '/cart' && $method === 'GET') {
@@ -888,8 +1007,8 @@ function customer_route_inner(string $r, string $method): void {
         if ($wasOpen) {
             try { $pdo->prepare('DELETE FROM shop_coupon_uses WHERE order_id = ?')->execute([$o['id']]); } catch (Throwable $e) { } // a discount code used on it can be used again
             try { require_once __DIR__ . '/push.php'; push_event('orders', '✖ Order cancelled ' . $o['number'], $o['name'] . ' · ' . shop_money((int)$o['total']), '/admin/#/orders?id=' . $o['id'], 'order-' . $o['number']); } catch (Throwable $e) { }
-            notify_owner("Satin website: order {$o['number']} cancelled by the customer",
-                "The customer cancelled unpaid online order {$o['number']} from My account" . ($remove ? ' and removed it from their order list' : '') . ". No payment had been received. The order is kept in admin as Cancelled.\n\nCustomer: {$o['name']} <{$o['email']}> {$o['phone']}\n\n" . shop_order_text($o) . "\n\nOpen in admin: " . site_url() . '/admin/#/orders?id=' . $o['id']);
+            notify_owner("Order {$o['number']} cancelled by the customer — {$o['name']}",
+                "Order {$o['number']} cancelled by the customer\nWhat happened: Cancelled from My account" . ($remove ? ' and removed from their order list' : '') . "\nPayment: None received\nIn admin: Kept as Cancelled\n\n" . shop_owner_customer_text($o) . "\n\nOrder:\n" . shop_order_text($o) . "\n\nOpen order in admin: " . site_url() . '/admin/#/orders?id=' . $o['id']);
             cust_mail($o['email'] !== '' ? $o['email'] : $c['email'], "Your Satin Graphic order {$o['number']} was cancelled",
                 "Hello {$o['name']},\n\nAs you asked, we cancelled your order {$o['number']}. No payment was taken" . ($o['payment_url'] !== '' ? ' and the payment link no longer applies to this order' : '') . ".\n\nIf this was a mistake, reply to this email or place the order again from our website.");
         }
@@ -995,7 +1114,7 @@ function customer_route_inner(string $r, string $method): void {
         $pdo->prepare('UPDATE customer_accounts SET pass_hash = ?, updated_at = ? WHERE id = ?')->execute([password_hash($new, PASSWORD_DEFAULT), now_iso(), $c['id']]);
         $pdo->prepare('DELETE FROM customer_sessions WHERE customer_id = ?')->execute([$c['id']]); // other devices are signed out
         $s = cust_start_session($c, 'password');
-        cust_mail($c['email'], 'Your Satin Graphic password was changed', "Hello {$c['name']},\n\nThe password of your Satin Graphic account was just changed. If this wasn't you, reset it now: " . cust_base() . "/satin/login/?forgot=1");
+        cust_mail($c['email'], 'Your Satin Graphic password was changed', "Hello {$c['name']},\n\nThe password of your Satin Graphic account was just changed. If this wasn't you, reset it now.\n\nReset password: " . cust_base() . "/satin/login/?forgot=1");
         json_out(['ok' => true, 'csrf' => $s['csrf'], 'customer' => cust_public(cust_by('id', $c['id']))]);
     }
     json_out(['error' => 'Not found'], 404);
@@ -1024,13 +1143,73 @@ function customer_admin_route(string $r, string $method): void {
     }
     if ($r === '/customer-accounts' && $method === 'GET') {
         require_user('invoices.view');
-        $rows = $pdo->query('SELECT id, email, name, phone, company, address, pass_hash, email_verified, google_sub, facebook_id, status, created_at, last_login, last_method FROM customer_accounts ORDER BY created_at DESC LIMIT 2000')->fetchAll();
+        $rows = $pdo->query('SELECT id, email, name, phone, company, address, pass_hash, email_verified, google_sub, facebook_id, status, created_at, last_login, last_method, reseller, reseller_info, reseller_at, review_state FROM customer_accounts ORDER BY created_at DESC LIMIT 2000')->fetchAll();
         $counts = [];
         if (cust_has_orders_table()) foreach ($pdo->query("SELECT lower(email) e, customer_id, COUNT(*) n FROM shop_orders GROUP BY lower(email), customer_id")->fetchAll() as $o) { $counts['e:' . $o['e']] = ($counts['e:' . $o['e']] ?? 0) + (int)$o['n']; if ($o['customer_id'] !== '') $counts['c:' . $o['customer_id']] = ($counts['c:' . $o['customer_id']] ?? 0) + (int)$o['n']; }
         json_out(['accounts' => array_map(fn($a) => ['id' => $a['id'], 'email' => $a['email'], 'name' => $a['name'], 'phone' => $a['phone'], 'company' => $a['company'], 'address' => (is_array($ad = json_decode((string)($a['address'] ?? ''), true)) ? $ad : null), 'verified' => (bool)(int)$a['email_verified'],
             'methods' => array_values(array_filter([$a['pass_hash'] !== '' ? 'email' : null, (string)$a['google_sub'] !== '' ? 'google' : null, (string)$a['facebook_id'] !== '' ? 'facebook' : null])),
             'status' => $a['status'], 'createdAt' => $a['created_at'], 'lastLogin' => $a['last_login'], 'lastMethod' => $a['last_method'],
+            'reseller' => (string)$a['reseller'], 'resellerInfo' => json_decode((string)($a['reseller_info'] ?? ''), true) ?: null, 'resellerAt' => (string)$a['reseller_at'], 'review' => (string)($a['review_state'] ?? 'checked'),
             'orders' => max($counts['c:' . $a['id']] ?? 0, (int)$a['email_verified'] ? ($counts['e:' . strtolower($a['email'])] ?? 0) : 0)], $rows)]);
+    }
+    if ($r === '/customer-accounts/reseller-rules' && $method === 'GET') {
+        require_user('invoices.view');
+        if (!function_exists('calculate')) require_once __DIR__ . '/formula.php';
+        if (!function_exists('cat_products')) require_once __DIR__ . '/catalog.php';
+        $cats = cat_categories(); $prods = [];
+        foreach (cat_products() as $id => $p) if (empty($p['_deleted'])) $prods[] = ['id' => (string)$id, 'name' => (string)($p['name'] ?? $id), 'cat' => cat_category_of($p, $cats), 'path' => (string)($p['path'] ?? '')];
+        usort($prods, fn($x, $y) => strcmp($x['name'], $y['name']));
+        json_out(['rules' => cust_reseller_rules(), 'categories' => array_map(fn($x) => ['id' => $x['id'], 'name' => $x['name']], $cats), 'products' => $prods]);
+    }
+    if ($r === '/customer-accounts/reseller-rules' && $method === 'POST') {
+        $u = require_user('invoices.edit');
+        $v = body_json(200000);
+        $num = fn($p) => is_numeric($p) && $p >= 0 && $p <= 60 ? round((float)$p, 2) : null;
+        $def = $num($v['default'] ?? null); if ($def === null) json_out(['error' => 'The default discount must be between 0 and 60 %.'], 400);
+        $map = function ($m) use ($num) { $o = []; foreach ((array)$m as $k => $p) { if (!is_string($k) || $k === '' || strlen($k) > 120 || $p === '' || $p === null) continue; $n = $num($p); if ($n === null) json_out(['error' => 'Each discount must be between 0 and 60 %.'], 400); $o[$k] = $n; } return $o; };
+        $rules = ['default' => $def, 'categories' => $map($v['categories'] ?? []), 'products' => $map($v['products'] ?? [])];
+        $pdo->beginTransaction(); $pdo->prepare('DELETE FROM site_settings WHERE k = ?')->execute(['reseller.rules']);
+        $pdo->prepare('INSERT INTO site_settings (k,v,updated_at) VALUES (?,?,?)')->execute(['reseller.rules', json_encode($rules, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), now_iso()]); $pdo->commit();
+        audit($u, 'reseller discounts', 'default ' . $def . ' %, ' . count($rules['categories']) . ' categories, ' . count($rules['products']) . ' products');
+        json_out(['ok' => true, 'rules' => $rules]);
+    }
+    if ($r === '/customer-accounts/review' && $method === 'POST') { // Website members: "OK as customer" / "Approve as reseller"
+        $u = require_user('invoices.edit');
+        $v = body_json(2000); $a = cust_by('id', (string)($v['id'] ?? ''));
+        if (!$a) json_out(['error' => 'Account not found'], 404);
+        $as = (string)($v['as'] ?? '');
+        if (!in_array($as, ['customer', 'reseller'], true)) json_out(['error' => 'Choose customer or reseller'], 400);
+        $pdo->prepare("UPDATE customer_accounts SET review_state = 'checked', updated_at = ? WHERE id = ?")->execute([now_iso(), $a['id']]);
+        if ($as === 'reseller' && ($a['reseller'] ?? '') !== 'approved') {
+            $pdo->prepare("UPDATE customer_accounts SET reseller = 'approved', reseller_at = ? WHERE id = ?")->execute([now_iso(), $a['id']]);
+            cust_mail($a['email'], 'Your Satin Graphic reseller account is approved', "Hello {$a['name']},\n\nGood news: your reseller (trade) account is approved. Sign in to see your reseller prices (a reseller discount on our regular prices) and the trade shop: wrap prints, materials and tools, ready-made wrap designs, vehicle templates and design services.\n\nSign in: " . cust_base() . "/satin/login/\n\nQuestions? Reply to this email or call 905-695-9147.");
+        }
+        if ($as === 'customer' && ($a['reseller'] ?? '') === 'pending') $pdo->prepare("UPDATE customer_accounts SET reseller = 'rejected', reseller_at = ? WHERE id = ?")->execute([now_iso(), $a['id']]);
+        audit($u, 'member checked as ' . $as, $a['email']);
+        json_out(['ok' => true]);
+    }
+    if ($r === '/customer-accounts/reseller' && $method === 'POST') {
+        $u = require_user('invoices.edit');
+        $v = body_json(2000); $a = cust_by('id', (string)($v['id'] ?? ''));
+        if (!$a) json_out(['error' => 'Account not found'], 404);
+        $st = (string)($v['status'] ?? '');
+        if (!in_array($st, ['approved', 'rejected', 'pending', ''], true)) json_out(['error' => 'Unknown status'], 400);
+        $info = json_decode((string)($a['reseller_info'] ?? ''), true) ?: [];
+        if (is_string($v['note'] ?? null)) { $info['adminNote'] = text($v['note'], 1000); $info['adminNoteBy'] = $u['name']; $info['adminNoteAt'] = now_iso(); }
+        if (array_key_exists('pct', $v)) { // this reseller's own discount % (empty = the general rules)
+            if ($v['pct'] === null || $v['pct'] === '') unset($info['pct']);
+            elseif (is_numeric($v['pct']) && $v['pct'] >= 0 && $v['pct'] <= 60) $info['pct'] = round((float)$v['pct'], 2);
+            else json_out(['error' => 'Discount must be between 0 and 60 %.'], 400);
+            $pdo->prepare('UPDATE customer_accounts SET reseller_info = ? WHERE id = ?')->execute([json_encode($info, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), $a['id']]);
+            audit($u, 'reseller discount', $a['email'] . ' → ' . ($info['pct'] ?? 'general rules'));
+            json_out(['ok' => true, 'pct' => $info['pct'] ?? null]);
+        }
+        if (($v['noteOnly'] ?? false) === true) { $pdo->prepare('UPDATE customer_accounts SET reseller_info = ? WHERE id = ?')->execute([json_encode($info, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), $a['id']]); json_out(['ok' => true]); }
+        $pdo->prepare('UPDATE customer_accounts SET reseller = ?, reseller_info = ?, reseller_at = ?, updated_at = ? WHERE id = ?')->execute([$st, $info ? json_encode($info, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) : null, now_iso(), now_iso(), $a['id']]);
+        audit($u, 'reseller ' . ($st ?: 'removed'), $a['email']);
+        if ($st === 'approved' && ($a['reseller'] ?? '') !== 'approved') cust_mail($a['email'], 'Your Satin Graphic reseller account is approved', "Hello {$a['name']},\n\nGood news: your reseller (trade) account is approved. Sign in to see your reseller prices (a reseller discount on our regular prices) and the trade shop: wrap prints, materials and tools, ready-made wrap designs and vehicle templates.\n\nSign in: " . cust_base() . "/satin/login/\n\nQuestions? Reply to this email or call 905-695-9147.");
+        if ($st === 'rejected' && ($a['reseller'] ?? '') !== 'rejected') cust_mail($a['email'], 'Your Satin Graphic reseller application', "Hello {$a['name']},\n\nThank you for applying for a reseller account. We could not approve it right now. If you think this is a mistake, reply to this email with a few details about your business and we will take another look.\n\nYour regular customer account keeps working as before.");
+        json_out(['ok' => true, 'reseller' => $st]);
     }
     if ($r === '/customer-accounts/detail' && $method === 'GET') {
         $u = require_user('invoices.view');
@@ -1042,7 +1221,8 @@ function customer_admin_route(string $r, string $method): void {
         $J = fn($s) => json_decode((string)$s, true);
         $acc = ['id' => $a['id'], 'email' => $a['email'], 'name' => $a['name'], 'phone' => $a['phone'], 'company' => $a['company'], 'address' => is_array($J($a['address'])) ? $J($a['address']) : null,
             'verified' => $verified, 'methods' => array_values(array_filter([$a['pass_hash'] !== '' ? 'email' : null, (string)$a['google_sub'] !== '' ? 'google' : null, (string)$a['facebook_id'] !== '' ? 'facebook' : null])),
-            'status' => $a['status'], 'createdAt' => $a['created_at'], 'updatedAt' => $a['updated_at'], 'lastLogin' => $a['last_login'], 'lastMethod' => $a['last_method']];
+            'status' => $a['status'], 'createdAt' => $a['created_at'], 'updatedAt' => $a['updated_at'], 'lastLogin' => $a['last_login'], 'lastMethod' => $a['last_method'],
+            'reseller' => (string)($a['reseller'] ?? ''), 'resellerInfo' => json_decode((string)($a['reseller_info'] ?? ''), true) ?: null, 'review' => (string)($a['review_state'] ?? 'checked')];
         // orders: placed while signed in, or (confirmed email) with the same email
         $orders = !$can('orders.view') ? null : $safe(function () use ($pdo, $a, $email, $verified, $J) {
             if (!cust_has_orders_table()) return [];
@@ -1099,6 +1279,33 @@ function customer_admin_route(string $r, string $method): void {
             $map[strtolower($a['email'])] = ['verified' => (bool)(int)$a['email_verified'], 'active' => $a['status'] === 'active',
                 'methods' => array_values(array_filter([$a['pass_hash'] !== '' ? 'email' : null, (string)$a['google_sub'] !== '' ? 'google' : null, (string)$a['facebook_id'] !== '' ? 'facebook' : null]))];
         json_out(['accounts' => (object)$map]);
+    }
+    if ($r === '/customer-accounts/update' && $method === 'POST') { // Admin → Website members → View → Edit details
+        $u = require_user('invoices.edit');
+        $v = body_json(6000); $a = cust_by('id', (string)($v['id'] ?? ''));
+        if (!$a) json_out(['error' => 'Account not found'], 404);
+        $name = cust_valid_name($v['name'] ?? ''); if ($name === '') json_out(['error' => 'Enter a name.'], 400);
+        $phone = text($v['phone'] ?? '', 40);
+        if ($phone !== '' && !preg_match('/^[0-9 +().-]{7,40}$/', $phone)) json_out(['error' => 'Enter a valid phone number.'], 400);
+        try { $addr = cust_clean_address($v['address'] ?? []); } catch (CustError $e) { json_out(['error' => $e->getMessage()], 400); }
+        $pdo->prepare('UPDATE customer_accounts SET name = ?, phone = ?, company = ?, address = ?, updated_at = ? WHERE id = ?')
+            ->execute([$name, $phone, text($v['company'] ?? '', 160), json_encode($addr, JSON_UNESCAPED_UNICODE), now_iso(), $a['id']]);
+        audit($u, 'website member edited', $a['email']);
+        json_out(['ok' => true]);
+    }
+    if ($r === '/customer-accounts/delete' && $method === 'POST') { // Admin → Website members → View → Delete account
+        $u = require_user('members.manage');
+        $v = body_json(2000); $a = cust_by('id', (string)($v['id'] ?? ''));
+        if (!$a) json_out(['error' => 'Account not found'], 404);
+        if (strtoupper(trim((string)($v['confirm'] ?? ''))) !== 'DELETE') json_out(['error' => 'Type DELETE to confirm.'], 400);
+        $id = $a['id'];
+        try { require_once __DIR__ . '/commerce.php'; shop_db()->prepare('DELETE FROM shop_designs WHERE customer_id = ? OR customer_id = ?')->execute([$id, 'cart:' . $id]); } catch (Throwable $e) { }
+        foreach (['customer_carts', 'customer_cart_copies'] as $tb) { try { $pdo->prepare("DELETE FROM $tb WHERE customer_id = ?")->execute([$id]); } catch (Throwable $e) { } }
+        try { $pdo->prepare("UPDATE shop_orders SET customer_id = '' WHERE customer_id = ?")->execute([$id]); } catch (Throwable $e) { } // orders and invoices stay (tax records)
+        foreach (['customer_sessions', 'customer_tokens'] as $tb) $pdo->prepare("DELETE FROM $tb WHERE customer_id = ?")->execute([$id]);
+        $pdo->prepare('DELETE FROM customer_accounts WHERE id = ?')->execute([$id]);
+        audit($u, 'website member deleted', $a['email'] . ' (' . $a['name'] . ')');
+        json_out(['ok' => true]);
     }
     if ($r === '/customer-accounts/status' && $method === 'POST') {
         $u = require_user('members.manage');

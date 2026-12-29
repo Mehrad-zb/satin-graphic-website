@@ -27,6 +27,7 @@ const FA = {
   'Saved designs': 'طرح‌های ذخیره‌شده', 'Edit': 'ویرایش', 'Order this design': 'سفارش این طرح', 'Download PDF': 'دانلود PDF', 'Mockup PNG': 'پیش‌نمایش PNG', 'Delete': 'حذف',
   'Approved': 'تأیید شده', 'Submitted · under review': 'ارسال شد · در حال بررسی', 'Draft': 'پیش‌نویس', 'No saved designs yet.': 'هنوز طرحی ذخیره نکرده‌اید.', 'Open Design Studio': 'باز کردن استودیو طراحی', 'Delete this design?': 'این طرح حذف شود؟',
   'Cancel order': 'لغو سفارش', 'Cancel': 'لغو', 'Remove order': 'حذف سفارش', 'Remove': 'حذف', 'Keep order': 'سفارش بماند', 'Cancel this order?': 'این سفارش لغو شود؟', 'Remove this unpaid order?': 'این سفارش پرداخت‌نشده حذف شود؟', 'Order cancelled.': 'سفارش لغو شد.', 'Order removed.': 'سفارش حذف شد.', 'This order was never paid, so nothing has started. It will be cancelled and removed from your order list. This cannot be undone — to get these items later, place a new order.': 'این سفارش پرداخت نشده و کاری روی آن شروع نشده. سفارش لغو و از لیست سفارش‌های شما حذف می‌شود و قابل برگشت نیست — برای خرید دوباره، سفارش جدید ثبت کنید.', 'This order has not been paid, so nothing has started. Cancelling it cannot be undone — to get these items later, you would place a new order.': 'این سفارش پرداخت نشده و کاری روی آن شروع نشده. لغو قابل برگشت نیست — برای خرید دوباره، سفارش جدید ثبت کنید.', 'Pickup': 'تحویل حضوری',
+  'Show password': 'نمایش رمز', 'Reseller account': 'حساب همکار (Reseller)', 'Reseller': 'همکار (Reseller)', 'Become a reseller.': 'همکار ما شوید.', 'Company email': 'ایمیل شرکت', 'Business phone': 'تلفن شرکت', 'Business website': 'وب‌سایت شرکت', 'We call this number to confirm your business.': 'برای تأیید کسب‌وکار با این شماره تماس می‌گیریم.', "I'm a reseller": 'همکار هستم (Reseller)', 'Business name': 'نام کسب‌وکار', 'Business type': 'نوع کسب‌وکار', 'Business number / HST (optional)': 'شماره کسب‌وکار / HST (اختیاری)', 'Website or Instagram (optional)': 'وب‌سایت یا اینستاگرام (اختیاری)', 'Apply for a reseller account': 'درخواست حساب همکار', 'Under review': 'در حال بررسی', 'Anything we should know? (optional)': 'توضیح بیشتر (اختیاری)',
   'I agree to the': 'با این موارد موافقم:', 'Terms': 'شرایط', 'Privacy Policy': 'حریم خصوصی', 'Customer area': 'ناحیهٔ مشتری',
 };
 const t = s => (LANG === 'fa' && FA[s]) || s;
@@ -59,7 +60,7 @@ async function api(path, data) {
 }
 function ensureCss() {
   if (document.querySelector('link[data-account-css]')) return;
-  const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '/account-ui.css?v=3'; l.dataset.accountCss = ''; document.head.append(l);
+  const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '/account-ui.css?v=5'; l.dataset.accountCss = ''; document.head.append(l);
 }
 const msgBox = (el, text, ok = false) => { if (el) el.innerHTML = text ? `<div class="acct-msg ${ok ? 'ok' : 'err'}" role="${ok ? 'status' : 'alert'}">${esc(text)}</div>` : ''; };
 async function busy(btn, fn) { const old = btn?.textContent; if (btn) { btn.disabled = true; } try { await fn(); } finally { if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = old; } } }
@@ -78,7 +79,7 @@ export async function mount(main, path) {
     return accountView(host, q);
   }
   if (ME && !q.get('reset')) { const err = q.get('error'); location.replace(err ? BASE + '/account/?tab=profile&error=' + encodeURIComponent(err) : (safeReturn(q.get('return')) || BASE + '/account/')); return; }
-  const mode = q.get('reset') ? 'reset' : q.get('verify') ? 'verify' : q.get('forgot') ? 'forgot' : path === '/register' ? 'signup' : 'login';
+  const mode = q.get('reset') ? 'reset' : q.get('verify') ? 'verify' : q.get('forgot') ? 'forgot' : path === '/register' ? (q.has('reseller') ? 'reseller' : 'signup') : 'login';
   const token = q.get('reset') || q.get('verify') || '';
   if (token) { q.delete('reset'); q.delete('verify'); history.replaceState(history.state, '', location.pathname + (q.toString() ? '?' + q : '')); } // keep the one-time token out of history and referrers
   loginView(host, mode, { token, ret: safeReturn(q.get('return')), error: ERRORS[q.get('error')] || '' });
@@ -91,37 +92,48 @@ function loginView(host, mode, ctx) {
       ${PROVIDERS.google ? `<a class="acct-sbtn google" href="/api/customer/oauth/google/start${ret ? '?return=' + encodeURIComponent(ret) : ''}">${ICON.google}<span>${t('Continue with Google')}</span></a>` : ''}
       ${PROVIDERS.facebook ? `<a class="acct-sbtn facebook" href="/api/customer/oauth/facebook/start${ret ? '?return=' + encodeURIComponent(ret) : ''}">${ICON.facebook}<span>${t('Continue with Facebook')}</span></a>` : ''}
     </div>${PROVIDERS.email !== false ? `<div class="acct-or"><span>${t('or')}</span></div>` : ''}` : '';
-  const pw = (id, label, auto, hint = '') => `<label class="field"><span class="fl">${t(label)}</span><span class="acct-pw"><input class="inp" id="${id}" name="${id}" type="password" autocomplete="${auto}" required maxlength="200"><button type="button" class="acct-eye" data-eye aria-label="Show password">👁</button></span>${hint ? `<span class="tiny">${t(hint)}</span>` : ''}</label>`;
+  const pw = (id, label, auto, hint = '') => `<label class="field"><span class="fl">${t(label)}</span><span class="acct-pw"><input class="inp" id="${id}" name="${id}" type="password" autocomplete="${auto}" required maxlength="200"><button type="button" class="acct-eye" data-eye aria-label="${t('Show password')}" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></span>${hint ? `<span class="tiny">${t(hint)}</span>` : ''}</label>`;
   const email = `<label class="field"><span class="fl">${t('Email')}</span><input class="inp" name="email" type="email" autocomplete="email" required maxlength="190"></label>`;
-  const tabs = mode === 'login' || mode === 'signup' ? `<div class="acct-switch" role="tablist"><button type="button" role="tab" aria-selected="${mode === 'login'}" data-mode="login">${t('Sign in')}</button><button type="button" role="tab" aria-selected="${mode === 'signup'}" data-mode="signup">${t('Create account')}</button></div>` : '';
+  const tabs = mode === 'login' || mode === 'signup' || mode === 'reseller' ? `<div class="acct-switch acct-switch3" role="tablist"><button type="button" role="tab" aria-selected="${mode === 'login'}" data-mode="login">${t('Sign in')}</button><button type="button" role="tab" aria-selected="${mode === 'signup'}" data-mode="signup">${t('Create account')}</button><button type="button" role="tab" aria-selected="${mode === 'reseller'}" data-mode="reseller">${t('Reseller')}</button></div>` : '';
   let form = '';
   if (mode === 'login') form = `<form data-f="login" novalidate>${email}${pw('password', 'Password', 'current-password')}<button class="btn block" type="submit">${t('Sign in')}</button><p class="small acct-center"><a class="link" href="#" data-mode="forgot">${t('Forgot password?')}</a></p></form>`;
   if (mode === 'signup') form = `<form data-f="signup" novalidate><label class="field"><span class="fl">${t('Full name')}</span><input class="inp" name="name" autocomplete="name" required maxlength="120"></label>${email}
-      <label class="field"><span class="fl">${t('Phone (optional)')}</span><input class="inp" name="phone" type="tel" autocomplete="tel" maxlength="40"></label>${pw('password', 'Password', 'new-password', 'At least 10 characters, with letters and numbers.')}
+      <label class="field"><span class="fl">${t('Phone (optional)')}</span><input class="inp" name="phone" type="tel" autocomplete="tel" maxlength="40"></label>${pw('password', 'Password', 'new-password', 'At least 10 characters, with letters and numbers.')}${pw('password2', 'Confirm password', 'new-password')}<label class="acct-check acct-show"><input type="checkbox" data-showpw><span>${t('Show password')}</span></label>
+
       <input type="text" name="website" class="acct-hp" tabindex="-1" autocomplete="off" aria-hidden="true">
       <label class="acct-check"><input type="checkbox" name="terms" required><span>${t('I agree to the')} <a class="link" href="${BASE}/terms-and-conditions/" target="_blank">${t('Terms')}</a> · <a class="link" href="${BASE}/privacy-policy/" target="_blank">${t('Privacy Policy')}</a></span></label>
       <button class="btn block" type="submit">${t('Create account')}</button></form>`;
+  if (mode === 'reseller') form = `<form data-f="reseller" novalidate><div class="acct-rs-intro"><b>${t('Reseller account')}</b><span>${t('For wrap installers, sign & print shops, car dealers and agencies. Use your company email — we call every new reseller to confirm the business before we approve the account.')}</span></div>
+      <label class="field"><span class="fl">${t('Full name')}</span><input class="inp" name="name" autocomplete="name" required maxlength="120"></label>
+      <label class="field"><span class="fl">${t('Company email')}</span><input class="inp" name="email" type="email" autocomplete="email" required maxlength="190" placeholder="you@yourcompany.com"><span class="tiny" data-free hidden>${t('This looks like a personal email (Gmail, Hotmail…). Use your company email, or add your business website below so we can verify your company.')}</span></label>
+      ${rsFields()}${pw('password', 'Password', 'new-password', 'At least 10 characters, with letters and numbers.')}${pw('password2', 'Confirm password', 'new-password')}<label class="acct-check acct-show"><input type="checkbox" data-showpw><span>${t('Show password')}</span></label>
+      <input type="text" name="website" class="acct-hp" tabindex="-1" autocomplete="off" aria-hidden="true">
+      <label class="acct-check"><input type="checkbox" name="terms" required><span>${t('I agree to the')} <a class="link" href="${BASE}/terms-and-conditions/" target="_blank">${t('Terms')}</a> · <a class="link" href="${BASE}/privacy-policy/" target="_blank">${t('Privacy Policy')}</a></span></label>
+      <button class="btn block" type="submit">${t('Apply for a reseller account')}</button></form>`;
   if (mode === 'forgot') form = `<form data-f="forgot" novalidate><p class="small">Enter the email of your account. We will send you a link to choose a new password.</p>${email}<button class="btn block" type="submit">${t('Send reset link')}</button><p class="small acct-center"><a class="link" href="#" data-mode="login">${t('Back to sign in')}</a></p></form>`;
   if (mode === 'reset') form = `<form data-f="reset" novalidate>${pw('password', 'New password', 'new-password', 'At least 10 characters, with letters and numbers.')}${pw('password2', 'Confirm password', 'new-password')}<button class="btn block" type="submit">${t('Save new password')}</button><p class="small acct-center"><a class="link" href="#" data-mode="forgot">Request a new link</a></p></form>`;
   if (mode === 'verify') form = `<form data-f="verify" novalidate><p class="small">You opened the confirmation link in a different browser. For your security, enter the password you chose when you signed up.</p>${pw('password', 'Password', 'current-password')}<button class="btn block" type="submit">${t('Confirm and sign in')}</button><p class="small acct-center"><a class="link" href="#" data-mode="forgot">${t('Forgot password?')}</a></p></form>`;
-  const title = { login: 'Welcome back.', signup: 'Create your account.', forgot: 'Reset your password', reset: 'Choose a new password', verify: 'Confirm your email' }[mode];
+  const title = { login: 'Welcome back.', signup: 'Create your account.', reseller: 'Become a reseller.', forgot: 'Reset your password', reset: 'Choose a new password', verify: 'Confirm your email' }[mode];
   host.innerHTML = `<section class="sec acct-sec"><div class="wrap"><div class="acct-auth">
     <div class="auth acct-card"><span class="eyebrow">${t('Your account')}</span><h1 class="d2 acct-h1">${t(title)}</h1>${tabs}<div data-msg>${ctx.error ? `<div class="acct-msg err" role="alert">${esc(ctx.error)}</div>` : ''}</div>
       ${PROVIDERS.email === false && (mode === 'login' || mode === 'signup') ? social.replace(/<div class="acct-or">.*$/, '') : social + form}</div>
     <aside class="acct-why"><h2>${t('Customer area')}</h2><ul><li>Track every order — artwork check, production, ready for pickup.</li><li>Pay invoices and see your history in one place.</li><li>Re-order the same prints in two clicks.</li><li>Faster checkout with your saved details.</li></ul><p class="tiny">Guest checkout is always available — an account is optional.</p></aside>
   </div></div></section>`;
   const msg = host.querySelector('[data-msg]');
-  host.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', e => { e.preventDefault(); const m = b.dataset.mode; history.replaceState(history.state, '', (m === 'signup' ? BASE + '/register/' : BASE + '/login/') + (m === 'forgot' ? '?forgot=1' : '') + (ret && m !== 'forgot' ? '?return=' + encodeURIComponent(ret) : '')); loginView(host, m, { ...ctx, error: '' }); host.querySelector('input')?.focus(); }));
-  host.querySelectorAll('[data-eye]').forEach(b => b.addEventListener('click', () => { const i = b.previousElementSibling; i.type = i.type === 'password' ? 'text' : 'password'; }));
+  host.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', e => { e.preventDefault(); const m = b.dataset.mode; history.replaceState(history.state, '', (m === 'reseller' ? BASE + '/register/?reseller=1' : m === 'signup' ? BASE + '/register/' : BASE + '/login/') + (m === 'forgot' ? '?forgot=1' : '') + (ret && m !== 'forgot' ? (m === 'reseller' ? '&' : '?') + 'return=' + encodeURIComponent(ret) : '')); loginView(host, m, { ...ctx, error: '' }); host.querySelector('input')?.focus(); }));
+  host.querySelectorAll('[data-eye]').forEach(b => b.addEventListener('click', () => { const i = b.previousElementSibling; i.type = i.type === 'password' ? 'text' : 'password'; b.setAttribute('aria-pressed', String(i.type === 'text')); }));
+  host.querySelectorAll('[data-showpw]').forEach(c => c.addEventListener('change', () => c.closest('form').querySelectorAll('input[name=password],input[name=password2]').forEach(i => { i.type = c.checked ? 'text' : 'password'; const b = i.nextElementSibling; if (b && b.hasAttribute('data-eye')) b.setAttribute('aria-pressed', String(c.checked)); })));
   const f = host.querySelector('form[data-f]'); if (!f) return;
+  if (mode === 'reseller') bindRsForm(f);
   f.addEventListener('submit', e => {
     e.preventDefault(); msgBox(msg, '');
     const v = Object.fromEntries(new FormData(f)); const btn = f.querySelector('[type=submit]');
-    if (!f.checkValidity()) { msgBox(msg, mode === 'signup' && !f.terms?.checked ? 'Accept the Terms and Privacy Policy to continue.' : 'Please complete the highlighted fields.'); f.reportValidity(); return; }
+    if (!f.checkValidity()) { msgBox(msg, (mode === 'signup' || mode === 'reseller') && !f.terms?.checked ? 'Accept the Terms and Privacy Policy to continue.' : 'Please complete the highlighted fields.'); f.reportValidity(); return; }
     busy(btn, async () => {
       try {
         if (mode === 'login') { const r = await api('login', { email: v.email, password: v.password, return: ret }); CSRF = r.csrf; setHint(true); location.assign(ret || BASE + '/account/'); return; }
-        if (mode === 'signup') { const r = await api('signup', { name: v.name, email: v.email, phone: v.phone, password: v.password, terms: !!f.terms.checked, website: v.website, return: ret }); f.innerHTML = `<div class="acct-msg ok" role="status">${esc(r.message)}</div><p class="small">Didn't get it? Check spam, or <a class="link" href="#" data-resend>send it again</a>.</p>`; f.querySelector('[data-resend]').onclick = async ev => { ev.preventDefault(); const x = await api('resend', { email: v.email }).catch(er => ({ message: er.message })); msgBox(msg, x.message, true); }; return; }
+        if ((mode === 'signup' || mode === 'reseller') && v.password !== v.password2) { msgBox(msg, t('Passwords do not match.')); f.password2.focus(); return; }
+        if (mode === 'signup' || mode === 'reseller') { const rs = mode === 'reseller'; const r = await api('signup', { name: v.name, email: v.email, phone: rs ? v.businessPhone : v.phone, password: v.password, terms: !!f.terms.checked, website: v.website, return: ret, reseller: rs, ...(rs ? rsValues(v) : {}) }); f.innerHTML = `<div class="acct-msg ok" role="status">${esc(r.message)}</div><p class="small">Didn't get it? Check spam, or <a class="link" href="#" data-resend>send it again</a>.</p>`; f.querySelector('[data-resend]').onclick = async ev => { ev.preventDefault(); const x = await api('resend', { email: v.email }).catch(er => ({ message: er.message })); msgBox(msg, x.message, true); }; return; }
         if (mode === 'forgot') { const r = await api('forgot', { email: v.email }); f.innerHTML = `<div class="acct-msg ok" role="status">${esc(r.message)}</div><p class="small acct-center"><a class="link" href="${BASE}/login/">${t('Back to sign in')}</a></p>`; return; }
         if (mode === 'reset') { if (v.password !== v.password2) throw Error(t('Passwords do not match.')); await api('reset', { token: ctx.token, password: v.password }); setHint(true); location.assign(BASE + '/account/?reset=1'); return; }
         if (mode === 'verify') { await api('verify', { token: ctx.token, password: v.password }); setHint(true); location.assign((ret || BASE + '/account/') + ((ret || '').includes('?') ? '&' : '?') + 'welcome=1'); return; }
@@ -131,7 +143,7 @@ function loginView(host, mode, ctx) {
 }
 
 /* ---------------- My account ---------------- */
-const TABS = [['dashboard', 'Dashboard'], ['orders', 'Orders'], ['designs', 'Saved designs'], ['invoices', 'Invoices'], ['requests', 'Quotes & bookings'], ['profile', 'Profile']];
+const TABS = [['dashboard', 'Dashboard'], ['orders', 'Orders'], ['designs', 'Saved designs'], ['invoices', 'Invoices'], ['requests', 'Quotes & bookings'], ['reseller', 'Reseller account'], ['profile', 'Profile']];
 function go(params) { const u = new URL(BASE + '/account/', location.origin); for (const [k, v] of Object.entries(params)) if (v) u.searchParams.set(k, v); history.pushState(null, '', u.pathname + u.search); }
 async function accountView(host, q) {
   const tab = TABS.some(x => x[0] === q.get('tab')) ? q.get('tab') : (q.get('order') ? 'orders' : 'dashboard');
@@ -148,7 +160,7 @@ async function accountView(host, q) {
     ME = OVERVIEW.customer;
     if (q.get('order')) await orderView(main, q.get('order'), host);
     else if (tab === 'designs') await designsView(main, host);
-    else ({ dashboard, orders: ordersView, designs: designsView, invoices: invoicesView, requests: requestsView, profile: profileView })[tab](main, host);
+    else ({ dashboard, orders: ordersView, designs: designsView, invoices: invoicesView, requests: requestsView, reseller: resellerView, profile: profileView })[tab](main, host);
     if (flash) main.insertAdjacentHTML('afterbegin', `<div class="acct-msg ${q.get('error') ? 'err' : 'ok'}" role="status">${esc(flash)}</div>`);
   } catch (e) {
     if (e.status === 401) { setHint(false); location.replace(BASE + '/login/?return=' + encodeURIComponent(location.pathname + location.search)); return; }
@@ -318,4 +330,45 @@ function profileView(main) {
   const df = main.querySelector('[data-del]');
   df.addEventListener('submit', e => { e.preventDefault(); const v = Object.fromEntries(new FormData(df)); const box = main.querySelector('[data-dmsg]');
     busy(df.querySelector('[type=submit]'), async () => { try { await api('delete-account', { password: v.password || '', confirm: v.confirm }); location.href = location.pathname.replace(/account\/.*$/, '') || '/satin/'; } catch (er) { msgBox(box, er.message); } }); });
+}
+/* ---------------- reseller (trade) accounts, Dec 2026 ---------------- */
+const RS_TYPES = [['installer', 'Wrap installer'], ['sign-shop', 'Sign shop'], ['print-shop', 'Print shop'], ['dealer', 'Car dealer'], ['designer', 'Designer / agency'], ['other', 'Other']];
+function rsFields(v = {}) {
+  return `<label class="field"><span class="fl">${t('Business name')}</span><input class="inp" name="company" autocomplete="organization" maxlength="160" value="${esc(v.company || '')}"></label>
+    <label class="field"><span class="fl">${t('Business type')}</span><select class="inp" name="businessType">${RS_TYPES.map(([k, l]) => `<option value="${k}"${v.type === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+    <label class="field"><span class="fl">${t('Business phone')}</span><input class="inp" name="businessPhone" type="tel" autocomplete="tel" required maxlength="40" value="${esc(v.phone || '')}"><span class="tiny">${t('We call this number to confirm your business.')}</span></label>
+    <label class="field"><span class="fl">${t('Business website')}</span><input class="inp" name="businessWebsite" maxlength="200" placeholder="yourcompany.com" value="${esc(v.website || '')}"></label>
+    <label class="field"><span class="fl">${t('Business number / HST (optional)')}</span><input class="inp" name="businessNumber" maxlength="40" value="${esc(v.businessNumber || '')}"></label>`;
+}
+const rsValues = v => ({ company: v.company || '', businessType: v.businessType || 'other', businessNumber: v.businessNumber || '', businessWebsite: v.businessWebsite || '', businessPhone: v.businessPhone || '', businessNote: v.businessNote || '' });
+const RS_FREE = /@(gmail|googlemail|yahoo|ymail|rocketmail|hotmail|outlook|live|msn|icloud|me|mac|aol|proton|protonmail|pm|gmx|mail|email|yandex|zoho|tutanota|hushmail|inbox|rogers|bell|sympatico|shaw|telus|cogeco|videotron|eastlink|qq|163|126|sina|foxmail)\./i;
+/* reseller form: company name + phone always; a personal email (Gmail…) needs the business website */
+function bindRsForm(f) {
+  const c = f.querySelector('[name=company]'); if (c) c.required = true;
+  const em = f.querySelector('[name=email]'), site = f.querySelector('[name=businessWebsite]'), note = f.querySelector('[data-free]');
+  const sync = () => { const free = !!em && RS_FREE.test(em.value.trim()); if (note) note.hidden = !free; if (site) site.required = free; };
+  if (em) { em.addEventListener('input', sync); em.addEventListener('change', sync); } sync();
+}
+function resellerView(main, host) {
+  const r = (ME && ME.reseller) || {}, st = r.status || '';
+  const perks = `<ul class="acct-rs-perks"><li><b>Reseller discount</b> on our regular prices across the site — you see your reseller price on every estimate, and it is applied at checkout.</li><li>The trade shop: wrap prints, vinyl &amp; PPF rolls, tools, ready-made wrap designs, vehicle templates and design services.</li><li>Priority production slots for your client jobs.</li></ul>`;
+  if (st === 'approved') {
+    main.innerHTML = `<div class="acct-block"><div class="acct-bh"><h2>${t('Reseller account')}</h2>${chip('Approved', 'good')}</div><p>${esc(r.company || ME.company || '')}</p>${perks}
+      <p><a class="btn sm" href="${BASE}/shop/">Open the trade shop</a> <a class="btn sm ghost" href="${BASE}/vehicle-wraps/estimator/">Price a wrap</a></p></div>`;
+    return;
+  }
+  if (st === 'pending') {
+    main.innerHTML = `<div class="acct-block"><div class="acct-bh"><h2>${t('Reseller account')}</h2>${chip('Under review', 'info')}</div><p>Thanks — we received your application${r.company ? ' for <b>' + esc(r.company) + '</b>' : ''}. We usually reply within 1 business day by email.</p>${perks}</div>`;
+    return;
+  }
+  main.innerHTML = `<div class="acct-block"><div class="acct-bh"><h2>${t('Apply for a reseller account')}</h2>${st === 'rejected' ? chip('Not approved', 'bad') : ''}</div>
+    <p>For wrap installers, sign &amp; print shops, car dealers and agencies who order for their clients.</p>${perks}
+    <form data-rs-apply novalidate><div data-rs-msg></div>${rsFields({ company: ME.company, phone: ME.phone })}
+      <label class="field"><span class="fl">${t('Anything we should know? (optional)')}</span><textarea class="inp" name="businessNote" rows="3" maxlength="600"></textarea></label>
+      <button class="btn" type="submit">${t('Apply for a reseller account')}</button></form></div>`;
+  const f = main.querySelector('[data-rs-apply]'), box = main.querySelector('[data-rs-msg]');
+  f.company.required = true; if (RS_FREE.test(ME.email || '')) { f.businessWebsite.required = true; box.innerHTML = `<p class="tiny">${t('Your account email is a personal address, so please add your business website — we use it to verify your company.')}</p>`; }
+  f.addEventListener('submit', e => { e.preventDefault(); const v = Object.fromEntries(new FormData(f));
+    if (!f.checkValidity()) { msgBox(box, 'Please complete the highlighted fields.'); f.reportValidity(); return; }
+    busy(f.querySelector('[type=submit]'), async () => { try { const x = await api('reseller/apply', rsValues(v)); ME = x.customer; if (OVERVIEW) OVERVIEW.customer = x.customer; resellerView(main, host); } catch (er) { msgBox(box, er.message); } }); });
 }
